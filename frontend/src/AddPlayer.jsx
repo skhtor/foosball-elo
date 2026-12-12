@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useState } from 'react'
 import Navigation from './Navigation'
 import ErrorBanner from './components/ErrorBanner'
 import { get, post, put, errorMessage } from './api'
@@ -158,16 +158,19 @@ function AddPlayer() {
                       <td className="num">{p.wins}–{p.losses}</td>
                       <td>
                         <div className="button-row button-row-end">
+                          {/* Distinct keys make React create new buttons. Reusing the clicked
+                              Rename button as the Save (submit) button made the same click
+                              submit the form and close it straight away. */}
                           {editingId === p.id ? (
-                            <>
+                            <Fragment key="editing">
                               <button type="submit" form={`rename-${p.id}`} className="btn btn-primary btn-small">Save</button>
                               <button type="button" className="btn btn-secondary btn-small" onClick={cancelEdit}>Cancel</button>
-                            </>
+                            </Fragment>
                           ) : (
-                            <>
+                            <Fragment key="viewing">
                               <button type="button" className="btn btn-secondary btn-small" onClick={() => startEdit(p)}>Rename</button>
                               <button type="button" className="btn btn-danger-quiet btn-small" onClick={() => archivePlayer(p.id)}>Archive</button>
-                            </>
+                            </Fragment>
                           )}
                         </div>
                       </td>
