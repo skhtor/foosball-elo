@@ -11,13 +11,6 @@ Deferred work from the `/plan-eng-review` of the tournaments design (2026-12-13)
 - **Depends on:** Tournament PR (PR 2) shipped.
 
 
-## Balanced-team suggestions for doubles
-- **What:** For 4 chosen players, suggest the 2v2 split with the smallest gap between team average ratings. Use it on the game form and for doubles tournament draws.
-- **Why:** Settles "who plays with whom" in one tap and gives a defensible default seeding.
-- **Pros:** About 20 lines of pure code (3 possible splits) in `internal/tournament`, easy to unit test.
-- **Cons:** Always pairing top with bottom can feel samey. Must be a suggestion, not a rule.
-- **Context:** For players A, B, C, D the splits are AB/CD, AC/BD and AD/BC. Pick the one minimizing the absolute difference of team averages, tie-break randomly. Natural home is a "Suggest teams" button on the tournament setup screen.
-- **Depends on:** Pure tournament package (T10) and reliable ratings from PR 1.
 
 ## Telegram bot for announcements
 - **What:** A bot that posts tournament events to a group chat (next match, final standings). Possibly accept results typed in chat later.
@@ -27,13 +20,6 @@ Deferred work from the `/plan-eng-review` of the tournaments design (2026-12-13)
 - **Context:** Hook into the transaction path that creates a game and advances the bracket (T11). Send after commit and make failures non-fatal so a bot outage never blocks result entry. Start announce-only, config via env vars.
 - **Depends on:** Tournament result entry (T11).
 
-## "Same as last time" roster shortcut
-- **What:** A button on the tournament player checklist that selects the players from the previous tournament.
-- **Why:** The group is mostly the same people each time, so setup becomes "uncheck the 2 who aren't here".
-- **Pros:** One query (players in the most recent tournament) and one button on the screen D16 already builds.
-- **Cons:** Wrong whenever attendance changes, so it stays a shortcut on top of the checklist, never a replacement.
-- **Context:** Add after the checklist in `NewTournament.jsx`. Needs a backend field or endpoint returning the last tournament's entrant IDs.
-- **Depends on:** T17 (setup flow) and the tournaments tables.
 
 ## Self-host the two fonts
 - **What:** Serve Barlow Semi Condensed and Source Sans 3 from the app's static files, not Google Fonts.

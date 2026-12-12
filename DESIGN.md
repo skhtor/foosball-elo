@@ -56,7 +56,8 @@ Shared styles are in `frontend/src/App.css`; tournament-only styles in `tourname
 - **Stats**: `.stat-grid` of `dt`/`dd` cards; recent form as W/L badges with text for screen readers.
 - **Game history row**: meta line, then both teams with rating changes; winners bold and marked "✓ Won".
 - **Tournament**: "Next up" card, match box, round pager (phone), bracket tree (tablet and up),
-  standings table with a cut line, checklist row, team chip.
+  standings table with a cut line, checklist row, team chip, and a muted "avg N" rating on each
+  doubles team during setup.
 
 ## Layouts
 - Phone (under 600px): one column, "Next up" card on top, full-width stacked result buttons, sticky setup footer.
