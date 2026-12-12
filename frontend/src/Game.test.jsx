@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import Game from './Game'
@@ -36,13 +36,14 @@ afterEach(() => {
 })
 
 async function fillPlayers() {
-  const [first, second] = screen.getAllByPlaceholderText('Search player...')
+  const first = await screen.findByRole('combobox', { name: /^Team 1 Player$/ })
   await userEvent.click(first)
   await userEvent.type(first, 'Ann')
-  await userEvent.click(await screen.findByText('Ann', { selector: 'div' }))
+  await userEvent.click(within(await screen.findByRole('listbox', { name: /^Team 1 Player$/ })).getByRole('option', { name: /Ann/ }))
+  const second = screen.getByRole('combobox', { name: /^Team 2 Player$/ })
   await userEvent.click(second)
   await userEvent.type(second, 'Ben')
-  await userEvent.click(await screen.findByText('Ben', { selector: 'div' }))
+  await userEvent.click(within(await screen.findByRole('listbox', { name: /^Team 2 Player$/ })).getByRole('option', { name: /Ben/ }))
   return [first, second]
 }
 
@@ -50,10 +51,10 @@ describe('Game page', () => {
   it('keeps the form filled and shows the server message when recording fails', async () => {
     postResponses.push(json(400, { error: 'player 2 is archived' }))
     render(<MemoryRouter><Game /></MemoryRouter>)
-    await screen.findByText('Recent Games')
+    await screen.findByRole('heading', { name: 'Recent games' })
     const [first, second] = await fillPlayers()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Record Game' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Record game' }))
 
     expect((await screen.findByRole('alert')).textContent).toContain('player 2 is archived')
     expect(first.value).toBe('Ann')
@@ -63,10 +64,10 @@ describe('Game page', () => {
   it('clears the form and shows no error after a successful record', async () => {
     postResponses.push(json(201, { id: 1, game_type: 'singles', players: [] }))
     render(<MemoryRouter><Game /></MemoryRouter>)
-    await screen.findByText('Recent Games')
+    await screen.findByRole('heading', { name: 'Recent games' })
     const [first, second] = await fillPlayers()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Record Game' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Record game' }))
 
     await vi.waitFor(() => expect(first.value).toBe(''))
     expect(second.value).toBe('')
@@ -76,9 +77,9 @@ describe('Game page', () => {
   it('sends the write token with the new game', async () => {
     postResponses.push(json(201, { id: 1, game_type: 'singles', players: [] }))
     render(<MemoryRouter><Game /></MemoryRouter>)
-    await screen.findByText('Recent Games')
+    await screen.findByRole('heading', { name: 'Recent games' })
     await fillPlayers()
-    await userEvent.click(screen.getByRole('button', { name: 'Record Game' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Record game' }))
 
     await vi.waitFor(() => {
       const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')

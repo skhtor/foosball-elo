@@ -1,63 +1,57 @@
-import { useState, useEffect } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import Navigation from './Navigation'
 import ErrorBanner from './components/ErrorBanner'
+import PlayerPicker from './components/PlayerPicker'
 import { get, post, put, del, errorMessage } from './api'
 import './App.css'
 
 const PAGE_SIZE = 50
+const EMPTY_TEAMS = { team1: [null, null], team2: [null, null] }
 
 function Game() {
   const [players, setPlayers] = useState([])
-  const [games, setGames] = useState([])
+  const [games, setGames] = useState(null)
   const [gameType, setGameType] = useState('singles')
-  const [team1Players, setTeam1Players] = useState([])
-  const [team2Players, setTeam2Players] = useState([])
+  const [teams, setTeams] = useState(EMPTY_TEAMS)
   const [winner, setWinner] = useState('team1')
   const [editingGame, setEditingGame] = useState(null)
+  const [editWinner, setEditWinner] = useState('team1')
   const [error, setError] = useState('')
   const [hasMore, setHasMore] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   const [filterPlayerId, setFilterPlayerId] = useState('')
-  const [searchTerms, setSearchTerms] = useState({
-    team1_0: '', team1_1: '', team2_0: '', team2_1: ''
-  })
-  const [showDropdowns, setShowDropdowns] = useState({
-    team1_0: false, team1_1: false, team2_0: false, team2_1: false
-  })
+  const [saving, setSaving] = useState(false)
 
-  useEffect(() => {
-    fetchPlayers()
-    fetchGames()
-
-    const handleClickOutside = (event) => {
-      // Don't close if clicking inside a dropdown
-      if (event.target.closest('.player-dropdown')) return
-      setShowDropdowns({ team1_0: false, team1_1: false, team2_0: false, team2_1: false })
-    }
-    document.addEventListener('click', handleClickOutside)
-    return () => document.removeEventListener('click', handleClickOutside)
-  }, [])
-
-  const fetchPlayers = async () => {
+  const fetchPlayers = useCallback(async () => {
     try {
       const data = await get('/players')
       setPlayers((data || []).sort((a, b) => a.name.localeCompare(b.name)))
     } catch (err) {
       setError(errorMessage(err))
     }
-  }
+  }, [])
 
-  // Loads the newest page. Pass a player id to filter; defaults to the current filter.
-  const fetchGames = async (playerId = filterPlayerId) => {
+  // Loads the newest page for the current filter.
+  const fetchGames = useCallback(async () => {
     try {
-      const data = (await get('/games', { limit: PAGE_SIZE, player_id: playerId })) || []
+      const data = (await get('/games', { limit: PAGE_SIZE, player_id: filterPlayerId })) || []
       setGames(data)
       setHasMore(data.length === PAGE_SIZE)
       setError('')
     } catch (err) {
       setError(errorMessage(err))
     }
-  }
+  }, [filterPlayerId])
+
+  useEffect(() => {
+    fetchPlayers()
+  }, [fetchPlayers])
+
+  // Runs on load and again whenever the filter changes.
+  useEffect(() => {
+    fetchGames()
+  }, [fetchGames])
 
   // Loads the next page, starting after the last game shown.
   const loadMore = async () => {
@@ -80,62 +74,47 @@ function Game() {
     }
   }
 
-  const changeFilter = (playerId) => {
-    setFilterPlayerId(playerId)
-    fetchGames(playerId)
-  }
+  const changeFilter = (playerId) => setFilterPlayerId(playerId)
 
-  const filterPlayers = (searchTerm, excludeIds = []) => {
-    if (!searchTerm) return players.filter(p => !excludeIds.includes(p.id))
-    return players.filter(p =>
-      !excludeIds.includes(p.id) &&
-      p.name.toLowerCase().includes(searchTerm.toLowerCase())
-    ).sort((a, b) => a.name.localeCompare(b.name))
-  }
+  const perTeam = gameType === 'doubles' ? 2 : 1
+  const chosen = (team) => teams[team].slice(0, perTeam).filter(Boolean)
+  const allChosen = [...chosen('team1'), ...chosen('team2')]
+  const ready = chosen('team1').length === perTeam && chosen('team2').length === perTeam
+  const nameOf = (id) => players.find(p => p.id === id)?.name
+  const teamLabel = (team) => chosen(team).map(nameOf).join(' + ') || (team === 'team1' ? 'Team 1' : 'Team 2')
 
-  const selectPlayer = (playerId, playerName, field) => {
-    const [team, index] = field.split('_')
-    if (team === 'team1') {
-      const newPlayers = [...team1Players]
-      newPlayers[parseInt(index)] = playerId
-      setTeam1Players(newPlayers.filter(Boolean))
-    } else {
-      const newPlayers = [...team2Players]
-      newPlayers[parseInt(index)] = playerId
-      setTeam2Players(newPlayers.filter(Boolean))
-    }
-    setSearchTerms(prev => ({ ...prev, [field]: playerName }))
-    setShowDropdowns(prev => ({ ...prev, [field]: false }))
+  const setPlayer = (team, slot, id) => {
+    setTeams(t => ({ ...t, [team]: t[team].map((v, i) => (i === slot ? id : v)) }))
   }
 
   const recordGame = async (e) => {
     e.preventDefault()
-    if (team1Players.length === 0 || team2Players.length === 0) return
-
+    if (!ready) return
+    setSaving(true)
     try {
       await post('/games', {
         game_type: gameType,
         teams: [
-          { player_ids: team1Players.map(Number), score: winner === 'team1' ? 10 : 0 },
-          { player_ids: team2Players.map(Number), score: winner === 'team2' ? 10 : 0 }
-        ]
+          { player_ids: chosen('team1'), score: winner === 'team1' ? 10 : 0 },
+          { player_ids: chosen('team2'), score: winner === 'team2' ? 10 : 0 },
+        ],
       })
     } catch (err) {
       // Keep the form as it is so nothing has to be re-entered.
       setError(errorMessage(err))
       return
+    } finally {
+      setSaving(false)
     }
 
-    setTeam1Players([])
-    setTeam2Players([])
+    setTeams(EMPTY_TEAMS)
     setWinner('team1')
-    setSearchTerms({ team1_0: '', team1_1: '', team2_0: '', team2_1: '' })
-    setShowDropdowns({ team1_0: false, team1_1: false, team2_0: false, team2_1: false })
+    setError('')
     fetchGames()
   }
 
   const deleteGame = async (gameId) => {
-    if (!confirm('Undo this game? This will revert all rating changes.')) return
+    if (!confirm('Undo this game? Ratings are recalculated as if it never happened.')) return
     try {
       await del(`/games/${gameId}`)
     } catch (err) {
@@ -145,15 +124,16 @@ function Game() {
     fetchGames()
   }
 
-  const editGame = (game) => {
-    setEditingGame(game)
+  const startEdit = (game) => {
+    setEditingGame(game.id)
+    setEditWinner(team1Won(game) ? 'team1' : 'team2')
   }
 
-  const updateGame = async (gameId, newWinner) => {
+  const updateGame = async (gameId) => {
     try {
       await put(`/games/${gameId}`, {
-        team1_score: newWinner === 'team1' ? 10 : 0,
-        team2_score: newWinner === 'team2' ? 10 : 0
+        team1_score: editWinner === 'team1' ? 10 : 0,
+        team2_score: editWinner === 'team2' ? 10 : 0,
       })
     } catch (err) {
       setError(errorMessage(err))
@@ -165,239 +145,177 @@ function Game() {
 
   return (
     <div className="app">
-      <h1>⚽ Record Game</h1>
       <Navigation />
-      <div className="container">
+      <main className="page">
+        <div className="page-header">
+          <h1>Games</h1>
+        </div>
         <ErrorBanner message={error} onDismiss={() => setError('')} />
-        <div className="section">
-          <h2>Record Game</h2>
-          <form onSubmit={recordGame}>
-            <div className="game-type">
-              <label>
-                <input type="radio" value="singles" checked={gameType === 'singles'} onChange={(e) => setGameType(e.target.value)} />
-                Singles
-              </label>
-              <label>
-                <input type="radio" value="doubles" checked={gameType === 'doubles'} onChange={(e) => setGameType(e.target.value)} />
-                Doubles
-              </label>
-            </div>
 
-            <div className="teams">
-              <div className="team">
-                <h3>Team 1</h3>
-                <div style={{position: 'relative'}} className="player-dropdown">
-                  <input
-                    type="text"
-                    placeholder="Search player..."
-                    value={searchTerms.team1_0}
-                    onChange={(e) => {
-                      setSearchTerms(prev => ({ ...prev, team1_0: e.target.value }))
-                      setShowDropdowns(prev => ({ ...prev, team1_0: true }))
-                    }}
-                    onFocus={() => setShowDropdowns(prev => ({ ...prev, team1_0: true }))}
-                  />
-                  {showDropdowns.team1_0 && (
-                    <div style={{position: 'absolute', top: '100%', left: 0, right: 0, background: 'white', border: '1px solid #ccc', maxHeight: '200px', overflowY: 'auto', zIndex: 1000}}>
-                      {filterPlayers(searchTerms.team1_0).map(p => (
-                        <div key={p.id} onClick={() => selectPlayer(p.id, p.name, 'team1_0')} style={{padding: '8px', cursor: 'pointer', borderBottom: '1px solid #eee'}}>
-                          {p.name}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                {gameType === 'doubles' && (
-                  <div style={{position: 'relative', marginTop: '10px'}} className="player-dropdown">
-                    <input
-                      type="text"
-                      placeholder="Search partner..."
-                      value={searchTerms.team1_1}
-                      onChange={(e) => {
-                        setSearchTerms(prev => ({ ...prev, team1_1: e.target.value }))
-                        setShowDropdowns(prev => ({ ...prev, team1_1: true }))
-                      }}
-                      onFocus={() => setShowDropdowns(prev => ({ ...prev, team1_1: true }))}
+        <section className="section" aria-labelledby="record-title">
+          <h2 id="record-title">Record a game</h2>
+          <form onSubmit={recordGame} className="page">
+            <fieldset>
+              <legend>Game type</legend>
+              <div className="choices-inline">
+                {[['singles', 'Singles'], ['doubles', 'Doubles']].map(([value, label]) => (
+                  <label key={value} className="choice">
+                    <input type="radio" name="game-type" value={value} checked={gameType === value} onChange={() => setGameType(value)} />
+                    {label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <div className="team-pickers">
+              {['team1', 'team2'].map((team, t) => (
+                <fieldset key={team}>
+                  <legend>Team {t + 1}</legend>
+                  {Array.from({ length: perTeam }, (_, slot) => (
+                    <PlayerPicker
+                      key={`${team}-${slot}-${gameType}`}
+                      label={slot === 0 ? 'Player' : 'Partner'}
+                      context={`Team ${t + 1}`}
+                      players={players}
+                      value={teams[team][slot]}
+                      exclude={allChosen.filter(id => id !== teams[team][slot])}
+                      onChange={(id) => setPlayer(team, slot, id)}
                     />
-                    {showDropdowns.team1_1 && (
-                      <div style={{position: 'absolute', top: '100%', left: 0, right: 0, background: 'white', border: '1px solid #ccc', maxHeight: '200px', overflowY: 'auto', zIndex: 1000}}>
-                        {filterPlayers(searchTerms.team1_1, [Number(team1Players[0])]).map(p => (
-                          <div key={p.id} onClick={() => selectPlayer(p.id, p.name, 'team1_1')} style={{padding: '8px', cursor: 'pointer', borderBottom: '1px solid #eee'}}>
-                            {p.name}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              <div className="team">
-                <h3>Team 2</h3>
-                <div style={{position: 'relative'}} className="player-dropdown">
-                  <input
-                    type="text"
-                    placeholder="Search player..."
-                    value={searchTerms.team2_0}
-                    onChange={(e) => {
-                      setSearchTerms(prev => ({ ...prev, team2_0: e.target.value }))
-                      setShowDropdowns(prev => ({ ...prev, team2_0: true }))
-                    }}
-                    onFocus={() => setShowDropdowns(prev => ({ ...prev, team2_0: true }))}
-                  />
-                  {showDropdowns.team2_0 && (
-                    <div style={{position: 'absolute', top: '100%', left: 0, right: 0, background: 'white', border: '1px solid #ccc', maxHeight: '200px', overflowY: 'auto', zIndex: 1000}}>
-                      {filterPlayers(searchTerms.team2_0, team1Players.map(Number)).map(p => (
-                        <div key={p.id} onClick={() => selectPlayer(p.id, p.name, 'team2_0')} style={{padding: '8px', cursor: 'pointer', borderBottom: '1px solid #eee'}}>
-                          {p.name}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                {gameType === 'doubles' && (
-                  <div style={{position: 'relative', marginTop: '10px'}} className="player-dropdown">
-                    <input
-                      type="text"
-                      placeholder="Search partner..."
-                      value={searchTerms.team2_1}
-                      onChange={(e) => {
-                        setSearchTerms(prev => ({ ...prev, team2_1: e.target.value }))
-                        setShowDropdowns(prev => ({ ...prev, team2_1: true }))
-                      }}
-                      onFocus={() => setShowDropdowns(prev => ({ ...prev, team2_1: true }))}
-                    />
-                    {showDropdowns.team2_1 && (
-                      <div style={{position: 'absolute', top: '100%', left: 0, right: 0, background: 'white', border: '1px solid #ccc', maxHeight: '200px', overflowY: 'auto', zIndex: 1000}}>
-                        {filterPlayers(searchTerms.team2_1, [...team1Players.map(Number), Number(team2Players[0])]).map(p => (
-                          <div key={p.id} onClick={() => selectPlayer(p.id, p.name, 'team2_1')} style={{padding: '8px', cursor: 'pointer', borderBottom: '1px solid #eee'}}>
-                            {p.name}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
+                  ))}
+                </fieldset>
+              ))}
             </div>
 
-            <div style={{marginBottom: '15px'}}>
-              <h3>Winner</h3>
-              <div className="game-type">
-                <label>
-                  <input type="radio" value="team1" checked={winner === 'team1'} onChange={(e) => setWinner(e.target.value)} />
-                  Team 1
-                </label>
-                <label>
-                  <input type="radio" value="team2" checked={winner === 'team2'} onChange={(e) => setWinner(e.target.value)} />
-                  Team 2
-                </label>
+            <fieldset>
+              <legend>Winner</legend>
+              <div className="choices-inline">
+                {['team1', 'team2'].map(team => (
+                  <label key={team} className="choice">
+                    <input type="radio" name="winner" value={team} checked={winner === team} onChange={() => setWinner(team)} />
+                    {teamLabel(team)}
+                  </label>
+                ))}
               </div>
-            </div>
+            </fieldset>
 
-            <button type="submit">Record Game</button>
+            <div>
+              <button type="submit" className="btn btn-primary" disabled={!ready || saving}>
+                {saving ? 'Saving...' : 'Record game'}
+              </button>
+            </div>
           </form>
-        </div>
+        </section>
 
-        <div className="section">
-          <h2>Recent Games</h2>
-          <div style={{marginBottom: '12px'}}>
-            <label htmlFor="game-filter" style={{marginRight: '8px'}}>Show games for</label>
-            <select id="game-filter" value={filterPlayerId} onChange={(e) => changeFilter(e.target.value)}>
-              <option value="">Everyone</option>
-              {players.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
+        <section className="section" aria-labelledby="history-title">
+          <div className="page-header">
+            <h2 id="history-title">Recent games</h2>
+            <div className="field filter-field">
+              <label htmlFor="game-filter">Show games for</label>
+              <select id="game-filter" value={filterPlayerId} onChange={(e) => changeFilter(e.target.value)}>
+                <option value="">Everyone</option>
+                {players.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </div>
           </div>
-          {games.length === 0 && !error && <p>No games yet.</p>}
-          {games.map(game => {
-            const team1Won = game.players.find(p => p.team === 1)?.score > game.players.find(p => p.team === 2)?.score
-            return (
-              <div key={game.id} className="game">
-                <div className="game-header">
-                  {game.game_type}
-                  <button
-                    className="edit"
-                    onClick={() => editGame(game)}
-                    style={{marginLeft: '10px'}}
-                  >
-                    Edit
-                  </button>
-                  <button
-                    className="delete"
-                    onClick={() => deleteGame(game.id)}
-                    style={{marginLeft: '10px'}}
-                  >
-                    Undo
-                  </button>
-                </div>
-                {editingGame?.id === game.id ? (
-                  <div style={{padding: '10px', background: '#f8f9fa', borderRadius: '4px'}}>
-                    <div style={{marginBottom: '10px'}}>
-                      <strong>Winner:</strong>
-                      <label style={{marginLeft: '15px'}}>
-                        <input
-                          type="radio"
-                          name={`winner-${game.id}`}
-                          value="team1"
-                          defaultChecked={team1Won}
-                        /> Team 1
-                      </label>
-                      <label style={{marginLeft: '15px'}}>
-                        <input
-                          type="radio"
-                          name={`winner-${game.id}`}
-                          value="team2"
-                          defaultChecked={!team1Won}
-                        /> Team 2
-                      </label>
-                    </div>
-                    <button
-                      onClick={() => {
-                        const newWinner = document.querySelector(`input[name="winner-${game.id}"]:checked`).value
-                        updateGame(game.id, newWinner)
-                      }}
-                      style={{background: '#27ae60', marginRight: '10px'}}
-                    >
-                      Save
-                    </button>
-                    <button
-                      onClick={() => setEditingGame(null)}
-                      style={{background: '#95a5a6'}}
-                    >
-                      Cancel
-                    </button>
+
+          {games === null && !error && <p className="muted">Loading games...</p>}
+          {games && games.length === 0 && <p className="empty-state">No games yet. Record the first one above.</p>}
+
+          {games && games.length > 0 && (
+            <ul className="game-list">
+              {games.map(game => (
+                <li key={game.id} className="game-row">
+                  <div className="game-meta">
+                    <span>{game.game_type === 'doubles' ? 'Doubles' : 'Singles'}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{new Date(game.played_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span>
+                    {game.tournament_id && (
+                      <Link to={`/tournaments/${game.tournament_id}`} className="tag">Tournament</Link>
+                    )}
+                    {!game.tournament_id && editingGame !== game.id && (
+                      <span className="button-row">
+                        <button type="button" className="btn btn-secondary btn-small" onClick={() => startEdit(game)}>Edit</button>
+                        <button type="button" className="btn btn-danger-quiet btn-small" onClick={() => deleteGame(game.id)}>Undo</button>
+                      </span>
+                    )}
                   </div>
-                ) : (
-                  <div className="game-teams">
-                    <div className="game-team">
-                      {game.players.filter(p => p.team === 1).map(p => (
-                        <div key={p.player_id}>
-                          {p.player_name}: {p.rating_before} → {p.rating_after} ({p.rating_after > p.rating_before ? '+' : ''}{p.rating_after - p.rating_before})
+
+                  {editingGame === game.id ? (
+                    <form className="notice" onSubmit={(e) => { e.preventDefault(); updateGame(game.id) }}>
+                      <fieldset>
+                        <legend>Winner</legend>
+                        <div className="choices-inline">
+                          {[1, 2].map(team => (
+                            <label key={team} className="choice">
+                              <input
+                                type="radio"
+                                name={`winner-${game.id}`}
+                                checked={editWinner === `team${team}`}
+                                onChange={() => setEditWinner(`team${team}`)}
+                              />
+                              {sideNames(game, team)}
+                            </label>
+                          ))}
                         </div>
-                      ))}
-                      <div className="score">{team1Won ? 'W' : 'L'}</div>
-                    </div>
-                    <div className="vs">vs</div>
-                    <div className="game-team">
-                      {game.players.filter(p => p.team === 2).map(p => (
-                        <div key={p.player_id}>
-                          {p.player_name}: {p.rating_before} → {p.rating_after} ({p.rating_after > p.rating_before ? '+' : ''}{p.rating_after - p.rating_before})
-                        </div>
-                      ))}
-                      <div className="score">{team1Won ? 'L' : 'W'}</div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )
-          })}
-          {hasMore && (
-            <button onClick={loadMore} disabled={loadingMore} style={{marginTop: '12px'}}>
-              {loadingMore ? 'Loading...' : 'Load more'}
-            </button>
+                      </fieldset>
+                      <div className="button-row">
+                        <button type="submit" className="btn btn-primary btn-small">Save</button>
+                        <button type="button" className="btn btn-secondary btn-small" onClick={() => setEditingGame(null)}>Cancel</button>
+                      </div>
+                    </form>
+                  ) : (
+                    <GameSides game={game} />
+                  )}
+                </li>
+              ))}
+            </ul>
           )}
-        </div>
-      </div>
+
+          {hasMore && (
+            <div>
+              <button type="button" className="btn btn-secondary" onClick={loadMore} disabled={loadingMore}>
+                {loadingMore ? 'Loading...' : 'Load more'}
+              </button>
+            </div>
+          )}
+        </section>
+      </main>
+    </div>
+  )
+}
+
+function team1Won(game) {
+  return game.players.find(p => p.team === 1)?.score > game.players.find(p => p.team === 2)?.score
+}
+
+function sideNames(game, team) {
+  return game.players.filter(p => p.team === team).map(p => p.player_name).join(' + ')
+}
+
+// Both teams of a game with each player's rating change; the winners are bold and marked.
+function GameSides({ game }) {
+  const won1 = team1Won(game)
+  const side = (team, won) => (
+    <div className={`game-side${team === 2 ? ' game-side-right' : ''}${won ? ' game-side-won' : ''}`}>
+      {game.players.filter(p => p.team === team).map(p => {
+        const delta = p.rating_after - p.rating_before
+        return (
+          <span key={p.player_id} className="game-player">
+            <span className="game-player-name">{p.player_name}</span>
+            <span className={`delta ${delta >= 0 ? 'delta-up' : 'delta-down'}`}>
+              {delta >= 0 ? '+' : '−'}{Math.abs(delta)}
+            </span>
+          </span>
+        )
+      })}
+      {won && <span className="win">✓ Won</span>}
+    </div>
+  )
+  return (
+    <div className="game-sides">
+      {side(1, won1)}
+      <span className="game-vs">vs</span>
+      {side(2, !won1)}
     </div>
   )
 }

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import Navigation from './Navigation'
 import ErrorBanner from './components/ErrorBanner'
 import { get, post, put, errorMessage } from './api'
@@ -6,16 +6,12 @@ import './App.css'
 
 function AddPlayer() {
   const [newPlayerName, setNewPlayerName] = useState('')
-  const [players, setPlayers] = useState([])
+  const [players, setPlayers] = useState(null)
   const [editingId, setEditingId] = useState(null)
   const [editName, setEditName] = useState('')
   const [error, setError] = useState('')
 
-  useEffect(() => {
-    fetchPlayers()
-  }, [])
-
-  const fetchPlayers = async () => {
+  const fetchPlayers = useCallback(async () => {
     try {
       const data = await get('/players', { include_archived: 'true' })
       setPlayers((data || []).sort((a, b) => a.name.localeCompare(b.name)))
@@ -23,7 +19,17 @@ function AddPlayer() {
     } catch (err) {
       setError(errorMessage(err))
     }
-  }
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    get('/players', { include_archived: 'true' })
+      .then((data) => !cancelled && setPlayers((data || []).sort((a, b) => a.name.localeCompare(b.name))))
+      .catch((err) => !cancelled && setError(errorMessage(err)))
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const createPlayer = async (e) => {
     e.preventDefault()
@@ -69,7 +75,8 @@ function AddPlayer() {
     setEditName('')
   }
 
-  const saveEdit = async (id) => {
+  const saveEdit = async (e, id) => {
+    e.preventDefault()
     if (!editName.trim()) return
     try {
       await put(`/players/${id}`, { name: editName })
@@ -82,93 +89,121 @@ function AddPlayer() {
     }
   }
 
-  const active = players.filter(p => !p.archived_at)
-  const archived = players.filter(p => p.archived_at)
+  const active = (players || []).filter(p => !p.archived_at)
+  const archived = (players || []).filter(p => p.archived_at)
 
   return (
     <div className="app">
-      <h1>⚽ Players</h1>
       <Navigation />
-      <div className="container">
+      <main className="page">
+        <div className="page-header">
+          <h1>Players</h1>
+          {players && <p>{active.length} active</p>}
+        </div>
         <ErrorBanner message={error} onRetry={fetchPlayers} onDismiss={() => setError('')} />
-        <div className="section">
-          <h2>Add Player</h2>
-          <form onSubmit={createPlayer}>
-            <input
-              type="text"
-              value={newPlayerName}
-              onChange={(e) => setNewPlayerName(e.target.value)}
-              placeholder="Player name"
-            />
-            <button type="submit">Add Player</button>
+
+        <section className="section" aria-labelledby="add-player-title">
+          <h2 id="add-player-title">Add a player</h2>
+          <form onSubmit={createPlayer} className="inline-form">
+            <div className="field">
+              <label htmlFor="new-player-name">Name</label>
+              <input
+                id="new-player-name"
+                type="text"
+                value={newPlayerName}
+                onChange={(e) => setNewPlayerName(e.target.value)}
+                maxLength={100}
+              />
+            </div>
+            <button type="submit" className="btn btn-primary" disabled={!newPlayerName.trim()}>Add player</button>
           </form>
-        </div>
-        <div className="section">
-          <h2>All Players</h2>
-          <table>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Rating</th>
-                <th>W-L</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {active.map(p => (
-                <tr key={p.id}>
-                  <td>
-                    {editingId === p.id ? (
-                      <input
-                        type="text"
-                        value={editName}
-                        onChange={(e) => setEditName(e.target.value)}
-                        autoFocus
-                      />
-                    ) : (
-                      p.name
-                    )}
-                  </td>
-                  <td>{Math.round(p.rating)}</td>
-                  <td>{p.wins}-{p.losses}</td>
-                  <td>
-                    {editingId === p.id ? (
-                      <>
-                        <button onClick={() => saveEdit(p.id)}>Save</button>
-                        <button onClick={cancelEdit}>Cancel</button>
-                      </>
-                    ) : (
-                      <>
-                        <button className="edit" onClick={() => startEdit(p)}>Edit</button>
-                        <button className="delete" onClick={() => archivePlayer(p.id)}>Archive</button>
-                      </>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {archived.length > 0 && (
-          <div className="section">
-            <h2>Archived Players ({archived.length})</h2>
-            <table>
-              <tbody>
-                {archived.map(p => (
-                  <tr key={p.id}>
-                    <td>{p.name}</td>
-                    <td>{Math.round(p.rating)}</td>
-                    <td>{p.wins}-{p.losses}</td>
-                    <td>
-                      <button onClick={() => restorePlayer(p.id)}>Restore</button>
-                    </td>
+        </section>
+
+        <section className="section" aria-labelledby="active-title">
+          <h2 id="active-title">Active players</h2>
+          {players === null && !error && <p className="muted">Loading players...</p>}
+          {players && active.length === 0 && <p className="empty-state">No players yet. Add the first one above.</p>}
+          {active.length > 0 && (
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Name</th>
+                    <th scope="col" className="num">Rating</th>
+                    <th scope="col" className="num">W–L</th>
+                    <th scope="col"><span className="visually-hidden">Actions</span></th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {active.map(p => (
+                    <tr key={p.id}>
+                      <th scope="row">
+                        {editingId === p.id ? (
+                          <form id={`rename-${p.id}`} onSubmit={(e) => saveEdit(e, p.id)}>
+                            <label htmlFor={`rename-input-${p.id}`} className="visually-hidden">New name for {p.name}</label>
+                            <input
+                              id={`rename-input-${p.id}`}
+                              type="text"
+                              value={editName}
+                              onChange={(e) => setEditName(e.target.value)}
+                              maxLength={100}
+                              autoFocus
+                            />
+                          </form>
+                        ) : (
+                          p.name
+                        )}
+                      </th>
+                      <td className="num rating">{p.rating}</td>
+                      <td className="num">{p.wins}–{p.losses}</td>
+                      <td>
+                        <div className="button-row button-row-end">
+                          {editingId === p.id ? (
+                            <>
+                              <button type="submit" form={`rename-${p.id}`} className="btn btn-primary btn-small">Save</button>
+                              <button type="button" className="btn btn-secondary btn-small" onClick={cancelEdit}>Cancel</button>
+                            </>
+                          ) : (
+                            <>
+                              <button type="button" className="btn btn-secondary btn-small" onClick={() => startEdit(p)}>Rename</button>
+                              <button type="button" className="btn btn-danger-quiet btn-small" onClick={() => archivePlayer(p.id)}>Archive</button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        {archived.length > 0 && (
+          <section className="section" aria-labelledby="archived-title">
+            <h2 id="archived-title">Archived players ({archived.length})</h2>
+            <p className="muted">Hidden from the leaderboard and game entry. Their games still count.</p>
+            <div className="table-wrap">
+              <table>
+                <tbody>
+                  {archived.map(p => (
+                    <tr key={p.id}>
+                      <th scope="row">{p.name}</th>
+                      <td className="num rating">{p.rating}</td>
+                      <td className="num">{p.wins}–{p.losses}</td>
+                      <td>
+                        <div className="button-row button-row-end">
+                          <button type="button" className="btn btn-secondary btn-small" onClick={() => restorePlayer(p.id)}>Restore</button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
         )}
-      </div>
+      </main>
     </div>
   )
 }

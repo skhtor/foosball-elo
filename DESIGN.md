@@ -5,24 +5,31 @@ App type: APP UI (task-focused workspace). Calm surfaces, strong type, one accen
 
 ## Tokens
 
-```css
-:root {
-  --felt:    #1f6f4a;   /* the single accent: foosball-table green */
-  --felt-ink:#ffffff;
-  --paper:   #f6f4ef;   /* warm off-white page */
-  --ink:     #1c1c1a;   /* body text */
-  --muted:   #5f5f58;   /* secondary text */
-  --line:    #d9d6cc;   /* borders, dividers */
-  --win:     var(--felt);
-  --danger:  #b3261e;
-  --font-display: 'Barlow Semi Condensed', sans-serif;  /* headings, scores, ranks */
-  --font-body:    'Source Sans 3', sans-serif;          /* everything else */
-  --step: 4px;        /* spacing scale: 4, 8, 12, 16, 24, 32 */
-}
-```
+Defined in `frontend/src/tokens.css`. Keep that file and this table in step.
 
-Verify contrast when implementing: body text at least 4.5:1, large text and borders at least 3:1.
-Two typefaces only. Scores and ranks use tabular numerals. Body text is 16px minimum.
+| Token | Value | Use |
+|---|---|---|
+| `--felt` | `#1f6f4a` | The one accent: primary buttons, active tab, wins, focus rings |
+| `--felt-dark` | `#17573a` | Primary hover |
+| `--felt-tint` | `#e7f1ec` | Picker highlight, tags |
+| `--paper` | `#f6f4ef` | Page background |
+| `--surface` | `#ffffff` | Cards, tables, dialogs |
+| `--ink` | `#1c1c1a` | Body text |
+| `--muted` | `#5f5f58` | Secondary text |
+| `--line` | `#d9d6cc` | Borders and dividers |
+| `--loss` | `#9a2b22` | Losses, negative rating changes |
+| `--danger` | `#b3261e` | Destructive actions |
+| `--link` / `--link-visited` | `#17573a` / `#5b3f7a` | Links keep a visited colour |
+| `--font-display` | Barlow Semi Condensed 600/700 | Headings, scores, ranks, ratings |
+| `--font-body` | Source Sans 3 400/600/700 | Everything else |
+| `--step` | `4px` | Spacing scale: 4, 8, 12, 16, 24, 32 |
+| `--target` | `44px` | Minimum touch target |
+
+Measured contrast (WCAG AA needs 4.5:1 for text): ink on paper 15.5, muted on paper 5.9,
+white on felt 6.1, felt on white 6.1, loss on white 7.7, link on white 8.5, danger on white 6.5.
+
+Fonts load from Google Fonts with `display=swap` (see `index.html`). Self-hosting them is in TODOS.md.
+Scores and ranks use tabular numerals. Body text is 16px; inputs are 16px so phones don't zoom.
 
 ## Rules
 - Every field has a visible `<label>`. Placeholders are hints only.
@@ -35,10 +42,19 @@ Two typefaces only. Scores and ranks use tabular numerals. Body text is 16px min
 - Respect `prefers-reduced-motion`.
 
 ## Components
-Nav tabs, button (primary / secondary / destructive), field with visible label, error banner,
-undo toast (8s, `role="status"`), alert dialog (`role="alertdialog"`, focus trap, Esc closes, safe
-action is default focus), unlock dialog, checklist row (44px), team chip, "Next up" card,
-match box, round pager (phone), bracket tree (tablet and up), standings table row.
+
+Shared styles are in `frontend/src/App.css`; tournament-only styles in `tournaments.css`.
+
+- **Site header**: app name, then nav links styled as tabs (`NavLink`, `aria-current="page"`).
+- **Buttons**: `.btn` plus `.btn-primary`, `.btn-secondary`, `.btn-danger`, `.btn-danger-quiet`; `.btn-small` for table rows.
+- **Fields**: `.field` with a visible `<label>`; `fieldset` + `legend` for radio groups (`.choice`).
+- **PlayerPicker**: search-as-you-type ARIA combobox (arrow keys, Enter, Escape) with a visible label.
+- **Banner** (`ErrorBanner`), **Modal** (focus trap, Escape, focus return), **ConfirmDialog**
+  (alertdialog, safe action focused), **Toast** (8s, pauses on hover/focus), **UnlockDialog**.
+- **Stats**: `.stat-grid` of `dt`/`dd` cards; recent form as W/L badges with text for screen readers.
+- **Game history row**: meta line, then both teams with rating changes; winners bold and marked "✓ Won".
+- **Tournament**: "Next up" card, match box, round pager (phone), bracket tree (tablet and up),
+  standings table with a cut line, checklist row, team chip.
 
 ## Layouts
 - Phone (under 600px): one column, "Next up" card on top, full-width stacked result buttons, sticky setup footer.
