@@ -306,6 +306,7 @@ button.match-list-item {
 
 .row-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: calc(var(--step) * 2);
 }
 

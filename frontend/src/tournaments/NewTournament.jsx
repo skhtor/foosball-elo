@@ -4,6 +4,7 @@ import Navigation from '../Navigation'
 import ErrorBanner from '../components/ErrorBanner'
 import { errorMessage, get, post } from '../api'
 import { FORMAT_LABELS, defaultTournamentName } from './format'
+import { suggestBalancedTeams, teamAverage } from './teams'
 import '../tournaments.css'
 
 const LAST_FORMAT_KEY = 'foosball_last_tournament_format'
@@ -36,7 +37,27 @@ function NewTournament() {
       .catch((err) => setError(errorMessage(err)))
   }, [])
 
+  // The most recent tournament (archived ones included), for "same as last time".
+  // Looked up once when the players step opens. If it fails there is simply no button.
+  const [lastTournament, setLastTournament] = useState(null)
+  const [rosterBusy, setRosterBusy] = useState(false)
+  const [rosterNote, setRosterNote] = useState('')
+  const wantsLast = step === 'players'
+  useEffect(() => {
+    if (!wantsLast) return undefined
+    let cancelled = false
+    get('/tournaments', { include_archived: 'true' })
+      .then((list) => {
+        if (!cancelled && list && list.length > 0) setLastTournament({ id: list[0].id, name: list[0].name })
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [wantsLast])
+
   const nameOf = useMemo(() => Object.fromEntries((players || []).map((p) => [p.id, p.name])), [players])
+  const ratingOf = useMemo(() => Object.fromEntries((players || []).map((p) => [p.id, p.rating])), [players])
   const isDoubles = gameType === 'doubles'
   const teamCount = isDoubles ? Math.floor(selected.length / 2) : selected.length
   const paired = new Set(pairs.flat())
@@ -55,6 +76,46 @@ function NewTournament() {
     setPairs([])
   }
 
+  // Adds the last tournament's players to the selection. Players who are no
+  // longer in /players (archived) are skipped. When both tournaments are doubles,
+  // the old pairs come back too if both partners are active and still unpaired.
+  const useLastRoster = async () => {
+    setRosterBusy(true)
+    setRosterNote('')
+    try {
+      const t = await get(`/tournaments/${lastTournament.id}`)
+      const active = new Set((players || []).map((p) => p.id))
+      const entrants = t.entrants || []
+      const all = entrants.flatMap((e) => e.players || [])
+      const keep = all.filter((p) => active.has(p.id))
+      const skipped = all.length - keep.length
+      setSelected((s) => [...s, ...keep.map((p) => p.id).filter((id) => !s.includes(id))])
+      if (isDoubles && t.game_type === 'doubles') {
+        setPairs((ps) => {
+          const taken = new Set(ps.flat())
+          const restored = []
+          for (const e of entrants) {
+            const ids = (e.players || []).map((p) => p.id)
+            if (ids.length === 2 && ids.every((id) => active.has(id) && !taken.has(id))) {
+              restored.push(ids)
+              ids.forEach((id) => taken.add(id))
+            }
+          }
+          return [...ps, ...restored]
+        })
+      }
+      setRosterNote(
+        skipped > 0
+          ? `${skipped} ${skipped === 1 ? 'player' : 'players'} from ${t.name} ${skipped === 1 ? 'is' : 'are'} archived and ${skipped === 1 ? 'was' : 'were'} left out.`
+          : '',
+      )
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setRosterBusy(false)
+    }
+  }
+
   // --- teams step ---
 
   const tapPlayer = (id) => {
@@ -64,6 +125,11 @@ function NewTournament() {
     setPicking(null)
   }
   const unpair = (i) => setPairs((ps) => ps.filter((_, k) => k !== i))
+  const suggestTeams = () => {
+    const { pairs: made } = suggestBalancedTeams(unpaired.map((id) => ({ id, rating: ratingOf[id] ?? 0 })))
+    setPairs((ps) => [...ps, ...made])
+    setPicking(null)
+  }
   const shuffleUnpaired = () => {
     const pool = [...unpaired]
     for (let i = pool.length - 1; i > 0; i--) {
@@ -174,6 +240,14 @@ function NewTournament() {
               <button type="button" className="btn btn-secondary" onClick={selectAll}>Select all</button>
               <button type="button" className="btn btn-secondary" onClick={clear}>Clear</button>
             </div>
+            {lastTournament && (
+              <div className="row-actions">
+                <button type="button" className="btn btn-secondary" disabled={players === null || rosterBusy} onClick={useLastRoster}>
+                  {rosterBusy ? 'Loading...' : `Select last tournament's players (${lastTournament.name})`}
+                </button>
+              </div>
+            )}
+            {rosterNote && <p className="muted" role="status">{rosterNote}</p>}
 
             {players === null ? (
               <p className="muted">Loading players...</p>
@@ -219,7 +293,10 @@ function NewTournament() {
             <ul className="pair-list">
               {pairs.map((p, i) => (
                 <li key={p.join('-')}>
-                  <span>Team {i + 1}: {nameOf[p[0]]} + {nameOf[p[1]]}</span>
+                  <span>
+                    <span>Team {i + 1}: {nameOf[p[0]]} + {nameOf[p[1]]}</span>{' '}
+                    <span className="muted">avg {teamAverage(p, ratingOf)}</span>
+                  </span>
                   <button type="button" className="btn btn-secondary" onClick={() => unpair(i)}>Unpair</button>
                 </li>
               ))}
@@ -242,7 +319,10 @@ function NewTournament() {
                   ))}
                 </div>
                 {unpaired.length > 1 && (
-                  <button type="button" className="btn btn-secondary" onClick={shuffleUnpaired}>Shuffle unpaired</button>
+                  <div className="row-actions">
+                    <button type="button" className="btn btn-secondary" onClick={suggestTeams}>Suggest balanced teams</button>
+                    <button type="button" className="btn btn-secondary" onClick={shuffleUnpaired}>Shuffle unpaired</button>
+                  </div>
                 )}
               </>
             )}
