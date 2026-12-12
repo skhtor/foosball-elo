@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/sassoonkuyumcian/foosball-elo/internal/events"
 	"github.com/sassoonkuyumcian/foosball-elo/internal/models"
 	"github.com/sassoonkuyumcian/foosball-elo/internal/repository"
 )
@@ -20,11 +21,15 @@ const (
 )
 
 type Handler struct {
-	repo *repository.Repository
+	repo   *repository.Repository
+	broker *events.Broker
+	// heartbeat is how often an idle event stream sends a comment line, so
+	// proxies and browsers don't drop it. Tests shorten it.
+	heartbeat time.Duration
 }
 
-func New(repo *repository.Repository) *Handler {
-	return &Handler{repo: repo}
+func New(repo *repository.Repository, broker *events.Broker) *Handler {
+	return &Handler{repo: repo, broker: broker, heartbeat: defaultHeartbeat}
 }
 
 func (h *Handler) Health(w http.ResponseWriter, r *http.Request) {

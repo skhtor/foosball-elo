@@ -97,6 +97,11 @@ for the top `advance_count`). Results are ordinary games, so they count towards 
 - `POST /api/tournaments/{id}/archive` / `unarchive` - Hide it from the list and make it read-only, or
   restore it. Its games keep counting towards ratings.
 - `DELETE /api/tournaments/{id}` - Delete it and its games; ratings are recalculated
+- `GET /api/tournaments/{id}/events` - Server-sent events for live pages (no token needed). Sends
+  `event: changed` with `{"tournament_id", "version"}` on connect and after every change to the
+  tournament, `event: deleted` when it is deleted, and a `: ping` every 25s. Events carry no state;
+  pages refetch the tournament when the version is newer. Single backend instance only (the broker is
+  in memory), and a proxy in front of the API must not buffer the stream.
 - `POST /api/tournaments/{id}/knockout` - End the round robin and build the bracket (409 if teams
   are tied for the last place; add scores to break the tie)
 - `POST /api/tournaments/{id}/matches/{matchID}/result` - `{"winner_entrant_id", "score_a", "score_b"}`;
