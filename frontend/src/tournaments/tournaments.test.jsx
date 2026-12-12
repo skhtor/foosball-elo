@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import TournamentPage from './TournamentPage'
+import TournamentList from './TournamentList'
 import NewTournament from './NewTournament'
 import Toast from '../components/Toast'
 
@@ -433,5 +434,87 @@ describe('Toast', () => {
     expect(onDismiss).not.toHaveBeenCalled()
     act(() => { vi.advanceTimersByTime(200) })
     expect(onDismiss).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('archiving and deleting', () => {
+  it('deletes after a confirm that names how many games go, then returns to the list', async () => {
+    on('GET', '/tournaments/7', [200, koFinished()])
+    on('DELETE', '/tournaments/7', [200, { message: 'Tournament deleted and ratings recalculated' }])
+    renderPage()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete tournament' }))
+    const confirm = await screen.findByRole('alertdialog')
+    expect(within(confirm).getByRole('heading').textContent).toBe('Delete Office Cup?')
+    expect(confirm.textContent).toContain('its 3 games')
+    expect(confirm.textContent).toContain("can't be undone")
+    expect(document.activeElement).toBe(within(confirm).getByRole('button', { name: 'Keep tournament' }))
+    expect(calls('DELETE', '/tournaments/7')).toHaveLength(0)
+
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Delete tournament' }))
+    expect(calls('DELETE', '/tournaments/7')).toHaveLength(1)
+    expect(await screen.findByText('List page')).toBeTruthy()
+  })
+
+  it('keeps the tournament when the organizer backs out', async () => {
+    on('GET', '/tournaments/7', [200, koFinished()])
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete tournament' }))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Keep tournament' }))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(calls('DELETE', '/tournaments/7')).toHaveLength(0)
+  })
+
+  it('archives, which makes the page read-only, and restores', async () => {
+    const archived = { ...ko(), archived_at: '2026-12-13T03:00:00Z' }
+    on('GET', '/tournaments/7', [200, ko()])
+    on('POST', '/tournaments/7/archive', [200, archived])
+    on('POST', '/tournaments/7/unarchive', [200, ko()])
+    renderPage()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Archive tournament' }))
+    expect(calls('POST', '/archive')).toHaveLength(1)
+    expect((await screen.findByRole('note')).textContent).toContain('Archived.')
+    expect(screen.queryByRole('button', { name: 'Ann won' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Semifinal 1/ })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Delete tournament' })).toBeTruthy()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Restore tournament' }))
+    expect(calls('POST', '/unarchive')).toHaveLength(1)
+    expect(await screen.findByRole('button', { name: 'Ann won' })).toBeTruthy()
+  })
+
+  it('says a tournament with no games leaves ratings alone', async () => {
+    on('GET', '/tournaments/7', [200, ko()])
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete tournament' }))
+    expect((await screen.findByRole('alertdialog')).textContent).toContain('ratings are not affected')
+  })
+
+  it('has no manage controls in the spectator view', async () => {
+    on('GET', '/tournaments/7', [200, koFinished()])
+    renderPage(true)
+    await screen.findByRole('region', { name: 'Result' })
+    expect(screen.queryByRole('button', { name: 'Delete tournament' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Archive tournament' })).toBeNull()
+  })
+
+  it('lists archived tournaments separately for the organizer', async () => {
+    on('GET', '/tournaments', [200, [
+      { ...ko(), id: 1, name: 'Live Cup' },
+      { ...ko(), id: 2, name: 'Old Cup', finished: true, archived_at: '2026-12-01T00:00:00Z' },
+    ]])
+    render(<MemoryRouter><TournamentList /></MemoryRouter>)
+    const archivedSection = (await screen.findByRole('heading', { name: 'Archived (1)' })).closest('section')
+    expect(within(archivedSection).getByText('Old Cup')).toBeTruthy()
+    expect(within(archivedSection).queryByText('Live Cup')).toBeNull()
+    expect(calls('GET', 'include_archived=true')).toHaveLength(1)
+  })
+
+  it('does not ask for archived tournaments in the spectator list', async () => {
+    on('GET', '/tournaments', [200, []])
+    render(<MemoryRouter><TournamentList readOnly /></MemoryRouter>)
+    await screen.findByText('No tournaments yet.')
+    expect(calls('GET', 'include_archived')).toHaveLength(0)
   })
 })

@@ -46,6 +46,7 @@ pg_dump "$DATABASE_URL" > backup.sql   # take a backup first
 cd backend
 make migrate-file FILE=../migrations/002_replay_foundation.sql
 make migrate-file FILE=../migrations/003_tournaments.sql
+make migrate-file FILE=../migrations/004_tournament_archive.sql
 make replay-preview                    # shows stored vs replayed ratings, saves nothing
 make replay-apply                      # saves them
 ```
@@ -75,12 +76,14 @@ make replay-apply                      # saves them
 Formats: `knockout`, `round_robin`, and `round_robin_knockout` (a round robin, then a knockout
 for the top `advance_count`). Results are ordinary games, so they count towards ratings.
 
-- `GET /api/tournaments` - List tournaments, unfinished first
+- `GET /api/tournaments` - List tournaments, unfinished first (`?include_archived=true` for archived ones too)
 - `POST /api/tournaments` - Create: `{"name", "game_type", "format", "advance_count", "teams": [[player ids], ...]}`.
   Knockout seeds by current rating; round robin keeps the order given.
 - `GET /api/tournaments/{id}` - Entrants, matches, round robin table, `next_match_ids`, and a
   `knockout_preview` once the round robin is complete
-- `DELETE /api/tournaments/{id}` - Delete it and its games
+- `POST /api/tournaments/{id}/archive` / `unarchive` - Hide it from the list and make it read-only, or
+  restore it. Its games keep counting towards ratings.
+- `DELETE /api/tournaments/{id}` - Delete it and its games; ratings are recalculated
 - `POST /api/tournaments/{id}/knockout` - End the round robin and build the bracket (409 if teams
   are tied for the last place; add scores to break the tie)
 - `POST /api/tournaments/{id}/matches/{matchID}/result` - `{"winner_entrant_id", "score_a", "score_b"}`;

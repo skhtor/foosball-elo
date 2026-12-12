@@ -35,6 +35,7 @@ type tournamentState struct {
 	Stage        tournament.Stage
 	Version      int
 	CreatedAt    time.Time
+	ArchivedAt   *time.Time
 
 	Entrants []tournamentEntrant // seed order
 	Matches  []tournament.Match
@@ -250,9 +251,11 @@ func (r *Repository) GetTournament(ctx context.Context, id int) (*models.Tournam
 	return buildDetail(st), nil
 }
 
-// ListTournaments returns every tournament, unfinished ones first, newest first.
-func (r *Repository) ListTournaments(ctx context.Context) ([]models.Tournament, error) {
-	rows, err := r.db.Query(ctx, `SELECT id FROM tournaments ORDER BY created_at DESC, id DESC`)
+// ListTournaments returns tournaments, unfinished ones first, newest first.
+// Archived ones are left out unless includeArchived is true.
+func (r *Repository) ListTournaments(ctx context.Context, includeArchived bool) ([]models.Tournament, error) {
+	rows, err := r.db.Query(ctx,
+		`SELECT id FROM tournaments WHERE $1 OR archived_at IS NULL ORDER BY created_at DESC, id DESC`, includeArchived)
 	if err != nil {
 		return nil, err
 	}
@@ -287,8 +290,8 @@ func loadTournament(ctx context.Context, q querier, id int) (*tournamentState, e
 	st := &tournamentState{ID: id, PlayedAt: make(map[int]time.Time)}
 	var format, stage string
 	err := q.QueryRow(ctx,
-		`SELECT name, game_type, format, advance_count, stage, version, created_at FROM tournaments WHERE id = $1`, id,
-	).Scan(&st.Name, &st.GameType, &format, &st.AdvanceCount, &stage, &st.Version, &st.CreatedAt)
+		`SELECT name, game_type, format, advance_count, stage, version, created_at, archived_at FROM tournaments WHERE id = $1`, id,
+	).Scan(&st.Name, &st.GameType, &format, &st.AdvanceCount, &stage, &st.Version, &st.CreatedAt, &st.ArchivedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, notFound("tournament not found")
 	}
@@ -364,7 +367,7 @@ func buildDetail(st *tournamentState) *models.TournamentDetail {
 		Tournament: models.Tournament{
 			ID: st.ID, Name: st.Name, GameType: st.GameType, Format: string(st.Format),
 			AdvanceCount: st.AdvanceCount, Stage: string(st.Stage), Version: st.Version,
-			CreatedAt: st.CreatedAt, EntrantCount: len(st.Entrants),
+			CreatedAt: st.CreatedAt, EntrantCount: len(st.Entrants), ArchivedAt: st.ArchivedAt,
 		},
 		Entrants:     make([]models.TournamentEntrant, 0, len(st.Entrants)),
 		Matches:      make([]models.TournamentMatch, 0, len(st.Matches)),
@@ -635,6 +638,9 @@ func (r *Repository) StartKnockout(ctx context.Context, tournamentID int) (*mode
 	if err != nil {
 		return nil, err
 	}
+	if st.ArchivedAt != nil {
+		return nil, errArchived
+	}
 	if st.Format != tournament.FormatRoundRobinKnockout {
 		return nil, conflict("this tournament has no knockout stage")
 	}
@@ -657,6 +663,25 @@ func (r *Repository) StartKnockout(ctx context.Context, tournamentID int) (*mode
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
+	}
+	return r.GetTournament(ctx, tournamentID)
+}
+
+var errArchived = &Error{Kind: ErrConflict, Message: "this tournament is archived; restore it to make changes"}
+
+// SetTournamentArchived archives or restores a tournament. Its games are not
+// touched, so ratings don't change.
+func (r *Repository) SetTournamentArchived(ctx context.Context, tournamentID int, archived bool) (*models.TournamentDetail, error) {
+	q := `UPDATE tournaments SET archived_at = NULL, version = version + 1 WHERE id = $1`
+	if archived {
+		q = `UPDATE tournaments SET archived_at = COALESCE(archived_at, NOW()), version = version + 1 WHERE id = $1`
+	}
+	tag, err := r.db.Exec(ctx, q, tournamentID)
+	if err != nil {
+		return nil, err
+	}
+	if tag.RowsAffected() == 0 {
+		return nil, notFound("tournament not found")
 	}
 	return r.GetTournament(ctx, tournamentID)
 }
@@ -709,6 +734,9 @@ func (r *Repository) beginMatchWrite(ctx context.Context, tournamentID, matchID 
 	st, err := loadTournament(ctx, tx, tournamentID)
 	if err != nil {
 		return fail(err)
+	}
+	if st.ArchivedAt != nil {
+		return fail(errArchived)
 	}
 	i := st.matchIndex(matchID)
 	if i < 0 {

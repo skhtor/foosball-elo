@@ -85,6 +85,8 @@ func main() {
 		r.Get("/tournaments/{id}", handler.GetTournament)
 		r.Delete("/tournaments/{id}", handler.DeleteTournament)
 		r.Post("/tournaments/{id}/knockout", handler.StartKnockout)
+		r.Post("/tournaments/{id}/archive", handler.ArchiveTournament)
+		r.Post("/tournaments/{id}/unarchive", handler.UnarchiveTournament)
 		r.Post("/tournaments/{id}/matches/{matchID}/result", handler.RecordResult)
 		r.Put("/tournaments/{id}/matches/{matchID}/result", handler.CorrectResult)
 		r.Delete("/tournaments/{id}/matches/{matchID}/result", handler.UndoResult)

@@ -212,7 +212,7 @@ func TestRoundRobinThenKnockoutFullEvent(t *testing.T) {
 		t.Fatalf("game tournament_id = %v", games[0].TournamentID)
 	}
 
-	list, err := repo.ListTournaments(ctx)
+	list, err := repo.ListTournaments(ctx, false)
 	if err != nil || len(list) != 1 || !list[0].Finished || list[0].EntrantCount != 5 {
 		t.Fatalf("list = %+v (err %v)", list, err)
 	}
@@ -597,7 +597,7 @@ func TestCreateTournamentValidation(t *testing.T) {
 			}
 		})
 	}
-	list, _ := repo.ListTournaments(ctx)
+	list, _ := repo.ListTournaments(ctx, false)
 	if len(list) != 0 {
 		t.Fatalf("rejected requests created %d tournaments", len(list))
 	}
@@ -618,4 +618,105 @@ func TestPlayerInATournamentCannotBeDeleted(t *testing.T) {
 	if err := repo.DeletePlayer(ctx, ids[0]); !errors.Is(err, repository.ErrConflict) {
 		t.Fatalf("err = %v, want conflict", err)
 	}
+}
+
+func TestArchiveTournamentHidesItAndKeepsRatings(t *testing.T) {
+	repo, ctx := setup(t)
+	ids := addPlayers(t, repo, 4)
+	d := createTournament(t, repo, models.CreateTournamentRequest{Name: "Old Cup", GameType: "singles", Format: "knockout", Teams: singlesTeams(ids)})
+	d = playAll(t, repo, d)
+	other := createTournament(t, repo, models.CreateTournamentRequest{Name: "New Cup", GameType: "singles", Format: "knockout", Teams: singlesTeams(ids)})
+	before := map[int]int{}
+	for _, id := range ids {
+		before[id] = rating(t, repo, id)
+	}
+
+	archived, err := repo.SetTournamentArchived(ctx, d.ID, true)
+	if err != nil || archived.ArchivedAt == nil {
+		t.Fatalf("archive: %+v err %v", archived, err)
+	}
+	if archived.Version <= d.Version {
+		t.Fatal("archiving must bump the version")
+	}
+
+	list, _ := repo.ListTournaments(ctx, false)
+	if len(list) != 1 || list[0].ID != other.ID {
+		t.Fatalf("default list = %+v, want only the active tournament", list)
+	}
+	all, _ := repo.ListTournaments(ctx, true)
+	if len(all) != 2 {
+		t.Fatalf("list with archived = %d, want 2", len(all))
+	}
+
+	// Games stay, so ratings don't move.
+	if countGames(t, repo) != 3 {
+		t.Fatalf("games = %d, want 3", countGames(t, repo))
+	}
+	for _, id := range ids {
+		if got := rating(t, repo, id); got != before[id] {
+			t.Fatalf("player %d rating changed from %d to %d", id, before[id], got)
+		}
+	}
+
+	// It can still be opened.
+	if got, err := repo.GetTournament(ctx, d.ID); err != nil || got.ArchivedAt == nil {
+		t.Fatalf("get archived: %+v err %v", got, err)
+	}
+
+	// Archiving twice keeps the first time.
+	again, _ := repo.SetTournamentArchived(ctx, d.ID, true)
+	if !again.ArchivedAt.Equal(*archived.ArchivedAt) {
+		t.Fatal("second archive changed archived_at")
+	}
+
+	restored, err := repo.SetTournamentArchived(ctx, d.ID, false)
+	if err != nil || restored.ArchivedAt != nil {
+		t.Fatalf("restore: %+v err %v", restored, err)
+	}
+	if list, _ := repo.ListTournaments(ctx, false); len(list) != 2 {
+		t.Fatalf("after restore list = %d, want 2", len(list))
+	}
+
+	if _, err := repo.SetTournamentArchived(ctx, 99999, true); !errors.Is(err, repository.ErrNotFound) {
+		t.Fatalf("archive unknown: err = %v", err)
+	}
+}
+
+func TestArchivedTournamentIsReadOnly(t *testing.T) {
+	repo, ctx := setup(t)
+	ids := addPlayers(t, repo, 4)
+	d := createTournament(t, repo, models.CreateTournamentRequest{
+		Name: "RO", GameType: "singles", Format: "round_robin_knockout", AdvanceCount: intp(2), Teams: singlesTeams(ids),
+	})
+	d = record(t, repo, d, d.NextMatchIDs[0], true)
+	played := d.Matches[0]
+	open := matchByID(t, d, d.NextMatchIDs[0])
+	if _, err := repo.SetTournamentArchived(ctx, d.ID, true); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := repo.RecordResult(ctx, d.ID, open.ID, models.MatchResultRequest{WinnerEntrantID: *open.EntrantA}); !errors.Is(err, repository.ErrConflict) {
+		t.Fatalf("record: err = %v", err)
+	}
+	if _, err := repo.CorrectResult(ctx, d.ID, played.ID, models.MatchResultRequest{WinnerEntrantID: *played.Winner}, repository.ResultOptions{}); !errors.Is(err, repository.ErrConflict) {
+		t.Fatalf("correct: err = %v", err)
+	}
+	if _, err := repo.UndoResult(ctx, d.ID, played.ID, repository.ResultOptions{}); !errors.Is(err, repository.ErrConflict) {
+		t.Fatalf("undo: err = %v", err)
+	}
+	if _, err := repo.StartKnockout(ctx, d.ID); !errors.Is(err, repository.ErrConflict) {
+		t.Fatalf("start knockout: err = %v", err)
+	}
+	if countGames(t, repo) != 1 {
+		t.Fatal("an archived tournament must not change")
+	}
+
+	// Deleting still works, so a mistake can be removed from the archive too.
+	if err := repo.DeleteTournament(ctx, d.ID); err != nil {
+		t.Fatalf("delete archived: %v", err)
+	}
+	if countGames(t, repo) != 0 {
+		t.Fatal("delete must remove the games")
+	}
+	assertRatingsMatchReplay(t, repo, ids)
 }

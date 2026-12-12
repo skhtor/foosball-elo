@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import Navigation from '../Navigation'
 import ErrorBanner from '../components/ErrorBanner'
 import Toast from '../components/Toast'
@@ -30,6 +30,8 @@ function TournamentPage({ readOnly = false }) {
   const [dialog, setDialog] = useState(null) // { matchId, focusScore }
   const [dialogError, setDialogError] = useState('')
   const [confirm, setConfirm] = useState(null) // { kind, match, winner, scores, undone }
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const navigate = useNavigate()
 
   const base = `/tournaments/${tournamentId}`
 
@@ -132,6 +134,28 @@ function TournamentPage({ readOnly = false }) {
       }
     })
 
+  const setArchived = (archived) =>
+    run(async () => {
+      try {
+        setT(await post(`${base}/${archived ? 'archive' : 'unarchive'}`))
+        setToast(null)
+        setError('')
+      } catch (err) {
+        setError(errorMessage(err))
+      }
+    })
+
+  const deleteTournament = () =>
+    run(async () => {
+      try {
+        await del(base)
+        navigate('/tournaments')
+      } catch (err) {
+        setConfirmDelete(false)
+        setError(errorMessage(err))
+      }
+    })
+
   const saveFromDialog = (match, winnerId, scores) => {
     setDialogError('')
     if (match.winner) correct(match, winnerId, scores)
@@ -161,6 +185,9 @@ function TournamentPage({ readOnly = false }) {
   }
 
   const names = namesById(t)
+  // Archived tournaments are read-only until restored.
+  const locked = readOnly || Boolean(t.archived_at)
+  const gameCount = t.matches.filter((m) => m.game_id).length
   const hasRR = t.format !== 'knockout'
   const hasKO = t.format !== 'round_robin'
   const showCut = t.format === 'round_robin_knockout' && t.stage === 'round_robin' && t.next_match_ids.length === 0
@@ -189,6 +216,21 @@ function TournamentPage({ readOnly = false }) {
 
         <ErrorBanner message={error} onDismiss={() => setError('')} />
 
+        {t.archived_at && (
+          <div className="notice" role="note">
+            <p>
+              <strong>Archived.</strong> Hidden from the tournament list and read-only. Its games still count towards ratings.
+            </p>
+            {!readOnly && (
+              <div className="button-row">
+                <button type="button" className="btn btn-secondary" onClick={() => setArchived(false)} disabled={busy}>
+                  Restore tournament
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
         {t.finished && (
           <section className="champion" aria-label="Result">
             {t.champion_name ? (
@@ -200,9 +242,9 @@ function TournamentPage({ readOnly = false }) {
         )}
 
         {showCut ? (
-          <KnockoutCut tournament={t} readOnly={readOnly} busy={busy} onStart={startKnockout} />
+          <KnockoutCut tournament={t} readOnly={locked} busy={busy} onStart={startKnockout} />
         ) : (
-          <NextUp tournament={t} readOnly={readOnly} busy={busy} onRecord={record} />
+          <NextUp tournament={t} readOnly={locked} busy={busy} onRecord={record} />
         )}
 
         <div role="tablist" aria-label="Tournament views" className="tabs">
@@ -222,11 +264,48 @@ function TournamentPage({ readOnly = false }) {
           ))}
         </div>
         <div role="tabpanel" id={`panel-${activeTab}`} aria-labelledby={`tab-${activeTab}`} className="tab-panel">
-          {activeTab === 'bracket' && <Bracket tournament={t} onSelectMatch={openMatch} />}
+          {activeTab === 'bracket' && <Bracket tournament={t} onSelectMatch={locked ? null : openMatch} />}
           {activeTab === 'table' && <StandingsTable tournament={t} />}
-          {activeTab === 'games' && <MatchList tournament={t} onSelectMatch={openMatch} />}
+          {activeTab === 'games' && <MatchList tournament={t} onSelectMatch={locked ? null : openMatch} />}
         </div>
+
+        {!readOnly && (
+          <section className="section manage" aria-labelledby="manage-title">
+            <h2 id="manage-title">Manage tournament</h2>
+            <p className="muted">
+              Archive hides it from the list and keeps its games in the ratings. Delete removes it and its games.
+            </p>
+            <div className="button-row">
+              {!t.archived_at && (
+                <button type="button" className="btn btn-secondary" onClick={() => setArchived(true)} disabled={busy}>
+                  Archive tournament
+                </button>
+              )}
+              <button type="button" className="btn btn-danger-quiet" onClick={() => setConfirmDelete(true)} disabled={busy}>
+                Delete tournament
+              </button>
+            </div>
+          </section>
+        )}
       </main>
+
+      {confirmDelete && (
+        <ConfirmDialog
+          title={`Delete ${t.name}?`}
+          cancelLabel="Keep tournament"
+          confirmLabel="Delete tournament"
+          busy={busy}
+          onCancel={() => setConfirmDelete(false)}
+          onConfirm={deleteTournament}
+        >
+          <p>
+            {gameCount === 0
+              ? 'No games have been played, so ratings are not affected.'
+              : `This deletes the tournament and its ${gameCount} game${gameCount === 1 ? '' : 's'}. Everyone's ratings are recalculated as if those games were never played.`}
+          </p>
+          <p>This can't be undone. To hide it but keep the results, archive it instead.</p>
+        </ConfirmDialog>
+      )}
 
       {toast && (
         <Toast
