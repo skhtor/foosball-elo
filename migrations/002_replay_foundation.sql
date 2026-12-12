@@ -19,4 +19,25 @@ ALTER TABLE game_participants
     ADD CONSTRAINT game_participants_player_id_fkey
     FOREIGN KEY (player_id) REFERENCES players(id) ON DELETE RESTRICT;
 
+-- Single definition of "won", derived from scores (not from rating change, which is 0
+-- for large rating gaps). Ties count as a team 2 win, matching elo.Replay.
+CREATE OR REPLACE VIEW participant_results AS
+SELECT gp.id,
+       gp.game_id,
+       gp.player_id,
+       gp.team,
+       gp.score,
+       gp.rating_before,
+       gp.rating_after,
+       g.played_at,
+       g.game_type,
+       COALESCE(gp.score > opp.score OR (gp.score = opp.score AND gp.team = 2), FALSE) AS won
+FROM game_participants gp
+JOIN games g ON g.id = gp.game_id
+LEFT JOIN LATERAL (
+    SELECT MAX(x.score) AS score
+    FROM game_participants x
+    WHERE x.game_id = gp.game_id AND x.team <> gp.team
+) opp ON TRUE;
+
 COMMIT;

@@ -3,18 +3,19 @@ package models
 import "time"
 
 type Player struct {
-	ID          int       `json:"id"`
-	Name        string    `json:"name"`
-	Rating      int       `json:"rating"`
-	GamesPlayed int       `json:"games_played"`
-	CreatedAt   time.Time `json:"created_at"`
+	ID          int        `json:"id"`
+	Name        string     `json:"name"`
+	Rating      int        `json:"rating"`
+	GamesPlayed int        `json:"games_played"`
+	CreatedAt   time.Time  `json:"created_at"`
+	ArchivedAt  *time.Time `json:"archived_at"`
 }
 
 type Game struct {
-	ID        int          `json:"id"`
-	GameType  string       `json:"game_type"`
-	CreatedAt time.Time    `json:"created_at"`
-	Players   []GamePlayer `json:"players"`
+	ID       int          `json:"id"`
+	GameType string       `json:"game_type"`
+	PlayedAt time.Time    `json:"played_at"`
+	Players  []GamePlayer `json:"players"`
 }
 
 type GamePlayer struct {
@@ -33,6 +34,9 @@ type CreatePlayerRequest struct {
 type CreateGameRequest struct {
 	GameType string           `json:"game_type"`
 	Teams    []CreateGameTeam `json:"teams"`
+	// PlayedAt is optional. Set it to log a game that happened earlier, so it
+	// sorts into the right place in history.
+	PlayedAt *time.Time `json:"played_at,omitempty"`
 }
 
 type CreateGameTeam struct {
@@ -47,14 +51,14 @@ type LeaderboardEntry struct {
 }
 
 type PlayerStats struct {
-	TotalGames         int     `json:"total_games"`
-	WinRate           float64 `json:"win_rate"`
-	CurrentStreak     int     `json:"current_streak"`
-	LongestWinStreak  int     `json:"longest_win_streak"`
-	LongestLoseStreak int     `json:"longest_losing_streak"`
-	PeakRating        int     `json:"peak_rating"`
+	TotalGames        int        `json:"total_games"`
+	WinRate           float64    `json:"win_rate"`
+	CurrentStreak     int        `json:"current_streak"`
+	LongestWinStreak  int        `json:"longest_win_streak"`
+	LongestLoseStreak int        `json:"longest_losing_streak"`
+	PeakRating        int        `json:"peak_rating"`
 	PeakRatingDate    *time.Time `json:"peak_rating_date"`
-	AvgRatingChange   float64 `json:"avg_rating_change"`
+	AvgRatingChange   float64    `json:"avg_rating_change"`
 }
 
 type HeadToHead struct {
@@ -74,9 +78,9 @@ type RatingHistoryPoint struct {
 }
 
 type RecentGame struct {
-	GameID    int       `json:"game_id"`
-	Date      time.Time `json:"date"`
-	Won       bool      `json:"won"`
-	Opponent  string    `json:"opponent"`
-	GameType  string    `json:"game_type"`
+	GameID   int       `json:"game_id"`
+	Date     time.Time `json:"date"`
+	Won      bool      `json:"won"`
+	Opponent string    `json:"opponent"`
+	GameType string    `json:"game_type"`
 }
