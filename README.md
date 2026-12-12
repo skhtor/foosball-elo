@@ -1,4 +1,6 @@
-# Foosball Elo Rating System
+# Lorenzo Cup
+
+Foosball ratings and tournaments for the office table.
 
 Web application for tracking foosball ratings using Elo algorithm. Supports singles and doubles games with dynamic team compositions.
 
