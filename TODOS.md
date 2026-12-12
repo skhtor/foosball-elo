@@ -42,10 +42,3 @@ Deferred work from the `/plan-eng-review` of the tournaments design (2026-12-13)
 - **Context:** Add after the checklist in `NewTournament.jsx`. Needs a backend field or endpoint returning the last tournament's entrant IDs.
 - **Depends on:** T17 (setup flow) and the tournaments tables.
 
-## Self-host the two fonts
-- **What:** Serve Barlow Semi Condensed and Source Sans 3 from the app's static files, not Google Fonts.
-- **Why:** Tournaments happen on shared or weak Wi-Fi. A slow or blocked font request shows fallback fonts or invisible text.
-- **Pros:** No third-party request, no flash of unstyled text, works offline. The frontend image already bundles static files.
-- **Cons:** About 100-200 KB of font files in the repo; subset to Latin and the weights used to keep it small.
-- **Context:** `@font-face` rules in `tokens.css` with `font-display: swap`; preload the display font used for scores. Files go in `frontend/public/fonts/`.
-- **Depends on:** T14 (restyle and `tokens.css`).
