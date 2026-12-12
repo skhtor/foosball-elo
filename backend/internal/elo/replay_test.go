@@ -42,30 +42,30 @@ func TestCalculateNewRatings(t *testing.T) {
 func TestReplaySingles(t *testing.T) {
 	res := Replay([]Game{single(1, 1, 2, 10, 4)})
 
-	if res.Ratings[1] != 1516 || res.Ratings[2] != 1484 {
+	if res.Ratings[1] != 1524 || res.Ratings[2] != 1476 {
 		t.Fatalf("ratings = %v", res.Ratings)
 	}
 	if res.GamesPlayed[1] != 1 || res.GamesPlayed[2] != 1 {
 		t.Fatalf("games played = %v", res.GamesPlayed)
 	}
 	pg := res.PerGame[1]
-	if pg[0].RatingBefore != 1500 || pg[0].RatingAfter != 1516 {
+	if pg[0].RatingBefore != 1500 || pg[0].RatingAfter != 1524 {
 		t.Fatalf("player 1 result = %+v", pg[0])
 	}
 }
 
-func TestReplayDoublesUsesTeamAverageAndSharedDelta(t *testing.T) {
+func TestReplayDoublesUsesTeamAverage(t *testing.T) {
 	// Team 1 averages 1500 (both new). Team 2 is one new player plus one at 1500, so also 1500.
 	res := Replay([]Game{doubles(1, [2]int{1, 2}, [2]int{3, 4}, 10, 7)})
 
 	for _, id := range []int{1, 2} {
-		if res.Ratings[id] != 1516 {
-			t.Fatalf("winner %d rating = %d, want 1516", id, res.Ratings[id])
+		if res.Ratings[id] != 1524 {
+			t.Fatalf("winner %d rating = %d, want 1524", id, res.Ratings[id])
 		}
 	}
 	for _, id := range []int{3, 4} {
-		if res.Ratings[id] != 1484 {
-			t.Fatalf("loser %d rating = %d, want 1484", id, res.Ratings[id])
+		if res.Ratings[id] != 1476 {
+			t.Fatalf("loser %d rating = %d, want 1476", id, res.Ratings[id])
 		}
 	}
 }
@@ -135,7 +135,7 @@ func TestReplayDeleteInMiddleKeepsLaterGames(t *testing.T) {
 
 func TestReplayTieCountsAsTeam2Win(t *testing.T) {
 	res := Replay([]Game{single(1, 1, 2, 5, 5)})
-	if res.Ratings[1] != 1484 || res.Ratings[2] != 1516 {
+	if res.Ratings[1] != 1476 || res.Ratings[2] != 1524 {
 		t.Fatalf("ratings = %v", res.Ratings)
 	}
 }
@@ -170,5 +170,148 @@ func TestReplayIsDeterministic(t *testing.T) {
 		if b.Ratings[id] != r {
 			t.Fatalf("non-deterministic rating for %d: %d vs %d", id, r, b.Ratings[id])
 		}
+	}
+}
+
+// warmup gives player id n games against throwaway opponents, alternating
+// wins so the rating stays near 1500. Tests read ratings from the replay.
+func warmup(id, n, firstGameID int) []Game {
+	var gs []Game
+	for i := 0; i < n; i++ {
+		a, b := 10, 5
+		if i%2 == 1 {
+			a, b = 5, 10
+		}
+		gs = append(gs, single(firstGameID+i, id, 1000+firstGameID+i, a, b))
+	}
+	return gs
+}
+
+func TestFirstGameOfNewPlayerMovesBy24(t *testing.T) {
+	res := Replay([]Game{single(1, 1, 2, 10, 0)})
+	if res.Ratings[1] != 1500+24 || res.Ratings[2] != 1500-24 {
+		t.Fatalf("ratings = %v", res.Ratings)
+	}
+}
+
+func TestProvisionalBoundary(t *testing.T) {
+	if KFor(0) != ProvisionalK || KFor(ProvisionalGames-1) != ProvisionalK {
+		t.Fatalf("games 1..%d should use ProvisionalK", ProvisionalGames)
+	}
+	if KFor(ProvisionalGames) != KFactor {
+		t.Fatalf("game %d should use KFactor", ProvisionalGames+1)
+	}
+
+	// Player 1 plays 10 games (alternating wins, opponents are all new),
+	// then an 11th against a fresh opponent. Check the per-game deltas by
+	// recomputing from the recorded ratings before each game.
+	games := warmup(1, 10, 1)
+	games = append(games, single(11, 1, 5000, 10, 0))
+	res := Replay(games)
+
+	tenth := res.PerGame[10][0]
+	exp10 := ExpectedScore(float64(tenth.RatingBefore), InitialRating)
+	// Game 10 (i=9) is a loss for player 1.
+	if got, want := tenth.RatingAfter-tenth.RatingBefore, Delta(ProvisionalK, 0, exp10); got != want {
+		t.Fatalf("10th game delta = %d, want %d (K=48)", got, want)
+	}
+
+	eleventh := res.PerGame[11][0]
+	exp11 := ExpectedScore(float64(eleventh.RatingBefore), InitialRating)
+	if got, want := eleventh.RatingAfter-eleventh.RatingBefore, Delta(KFactor, 1, exp11); got != want {
+		t.Fatalf("11th game delta = %d, want %d (K=32)", got, want)
+	}
+	// The fresh opponent is on game 1 and uses K=48.
+	opp := res.PerGame[11][1]
+	if got, want := opp.RatingAfter-opp.RatingBefore, Delta(ProvisionalK, 0, 1-exp11); got != want {
+		t.Fatalf("opponent delta = %d, want %d (K=48)", got, want)
+	}
+}
+
+func TestEleventhGameUsesK32AtEqualRatings(t *testing.T) {
+	// Unrated solo games (empty opposing team) count as games played but leave
+	// both players at 1500, so the 11th game is exactly 32 * 0.5.
+	var games []Game
+	for i := 1; i <= 10; i++ {
+		games = append(games,
+			Game{ID: i, Participants: []Participant{{PlayerID: 1, Team: 1, Score: 10}}},
+			Game{ID: 100 + i, Participants: []Participant{{PlayerID: 2, Team: 1, Score: 10}}},
+		)
+	}
+	games = append(games, single(500, 1, 2, 10, 0))
+	g := Replay(games).PerGame[500]
+	if d := g[0].RatingAfter - g[0].RatingBefore; d != 16 {
+		t.Fatalf("11th game winner delta = %d, want 16", d)
+	}
+	if d := g[1].RatingAfter - g[1].RatingBefore; d != -16 {
+		t.Fatalf("11th game loser delta = %d, want -16", d)
+	}
+}
+
+func TestDoublesTeammatesWithDifferentGameCountsGetDifferentDeltas(t *testing.T) {
+	// Player 1 has 10 games, player 2 is new. Both on team 1 vs two new players.
+	games := warmup(1, 10, 1)
+	games = append(games, doubles(500, [2]int{1, 2}, [2]int{3, 4}, 10, 5))
+	res := Replay(games)
+	g := res.PerGame[500]
+	if g[0].RatingBefore == g[1].RatingBefore {
+		t.Fatalf("expected different starting ratings for a useful test")
+	}
+	team1 := AverageRating([]int{g[0].RatingBefore, g[1].RatingBefore})
+	exp := ExpectedScore(team1, InitialRating)
+	if got, want := g[0].RatingAfter-g[0].RatingBefore, Delta(KFactor, 1, exp); got != want {
+		t.Fatalf("veteran delta = %d, want %d", got, want)
+	}
+	if got, want := g[1].RatingAfter-g[1].RatingBefore, Delta(ProvisionalK, 1, exp); got != want {
+		t.Fatalf("new teammate delta = %d, want %d", got, want)
+	}
+	if g[0].RatingAfter-g[0].RatingBefore == g[1].RatingAfter-g[1].RatingBefore {
+		t.Fatalf("teammates should have different deltas")
+	}
+}
+
+func TestDoublesTeammatesFirstGameExactNumbers(t *testing.T) {
+	// Everyone new at 1500: all four use K=48, expected 0.5.
+	res := Replay([]Game{doubles(1, [2]int{1, 2}, [2]int{3, 4}, 10, 5)})
+	want := map[int]int{1: 1524, 2: 1524, 3: 1476, 4: 1476}
+	for id, r := range want {
+		if res.Ratings[id] != r {
+			t.Fatalf("player %d = %d, want %d", id, res.Ratings[id], r)
+		}
+	}
+}
+
+func TestEstablishedVersusNewPlayerEachUsesOwnK(t *testing.T) {
+	games := warmup(1, 10, 1)
+	games = append(games, single(500, 1, 2, 0, 10)) // new player 2 beats veteran 1
+	res := Replay(games)
+	g := res.PerGame[500]
+	exp1 := ExpectedScore(float64(g[0].RatingBefore), float64(g[1].RatingBefore))
+	if got, want := g[0].RatingAfter-g[0].RatingBefore, Delta(KFactor, 0, exp1); got != want {
+		t.Fatalf("veteran delta = %d, want %d (K=32)", got, want)
+	}
+	if got, want := g[1].RatingAfter-g[1].RatingBefore, Delta(ProvisionalK, 1, 1-exp1); got != want {
+		t.Fatalf("new player delta = %d, want %d (K=48)", got, want)
+	}
+	// Not zero-sum: the new player gains more than the veteran loses.
+	if g[1].RatingAfter-g[1].RatingBefore <= g[0].RatingBefore-g[0].RatingAfter {
+		t.Fatalf("expected new player to gain more than veteran lost")
+	}
+}
+
+func TestEmptyTeamGameCountsTowardsProvisionalGames(t *testing.T) {
+	var games []Game
+	for i := 1; i <= 10; i++ {
+		games = append(games, Game{ID: i, Participants: []Participant{{PlayerID: 1, Team: 1, Score: 10}}})
+	}
+	games = append(games, single(11, 1, 2, 10, 0))
+	res := Replay(games)
+	g := res.PerGame[11]
+	// Player 1 has 10 prior games (all unrated) so uses K=32; player 2 is new (K=48).
+	if d := g[0].RatingAfter - g[0].RatingBefore; d != 16 {
+		t.Fatalf("player 1 delta = %d, want 16", d)
+	}
+	if d := g[1].RatingAfter - g[1].RatingBefore; d != -24 {
+		t.Fatalf("player 2 delta = %d, want -24", d)
 	}
 }
