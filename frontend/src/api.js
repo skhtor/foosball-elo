@@ -12,10 +12,13 @@ const TOKEN_KEY = 'foosball_write_token'
 export const UNLOCK_EVENT = 'foosball:unlock-needed'
 
 export class ApiError extends Error {
-  constructor(status, message) {
+  // details is optional extra data from the server, e.g. the matches a
+  // correction would undo.
+  constructor(status, message, details = null) {
     super(message)
     this.name = 'ApiError'
     this.status = status
+    this.details = details
   }
 }
 
@@ -97,7 +100,7 @@ async function parse(res) {
     // no body, or not JSON
   }
   if (!res.ok) {
-    throw new ApiError(res.status, data?.error || `Request failed (${res.status})`)
+    throw new ApiError(res.status, data?.error || `Request failed (${res.status})`, data?.details ?? null)
   }
   return data
 }

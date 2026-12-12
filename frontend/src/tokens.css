@@ -1,0 +1,18 @@
+/* Design tokens from DESIGN.md. The tournament screens use these now; the rest
+   of the app moves to them in the restyle. */
+:root {
+  --felt: #1f6f4a;
+  --felt-dark: #17573a;
+  --felt-ink: #ffffff;
+  --paper: #f6f4ef;
+  --surface: #ffffff;
+  --ink: #1c1c1a;
+  --muted: #5f5f58;
+  --line: #d9d6cc;
+  --win: var(--felt);
+  --danger: #b3261e;
+  --danger-tint: #fbeaea;
+  --step: 4px;
+  --radius: 6px;
+  --target: 44px;
+}
