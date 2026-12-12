@@ -35,8 +35,12 @@ must send `Authorization: Bearer <WRITE_TOKEN>`. Reads stay open.
 ## How ratings work
 
 Ratings are a replay of every game in order (`played_at`, then id), starting everyone at 1500.
-Recording, editing or deleting any game replays the whole history under a database lock, so ratings
-always match the game list. Players are archived instead of deleted so past games keep both sides.
+After each game, each player's rating changes by `K × (result − expected)`, where the expected result
+comes from each team's average rating. New players use K = 48 for their first 10 games so their
+rating settles faster, then K = 32. Because each player uses their own K, teammates can move by
+different amounts. Recording, editing or deleting any game replays the whole history under a
+database lock, so ratings always match the game list. Players are archived instead of deleted so past
+games keep both sides.
 
 To preview how a full replay would change stored ratings, or to apply it (take a backup first):
 

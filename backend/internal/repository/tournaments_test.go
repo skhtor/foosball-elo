@@ -547,8 +547,8 @@ func TestDeleteTournamentRemovesGamesAndReplays(t *testing.T) {
 	if countGames(t, repo) != 1 {
 		t.Fatalf("games = %d, want only the standalone game", countGames(t, repo))
 	}
-	if got := rating(t, repo, ids[0]); got != 1516 {
-		t.Fatalf("P1 rating = %d, want 1516 (standalone game only)", got)
+	if got := rating(t, repo, ids[0]); got != 1524 {
+		t.Fatalf("P1 rating = %d, want 1524 (standalone game only)", got)
 	}
 	if _, err := repo.GetTournament(ctx, d.ID); !errors.Is(err, repository.ErrNotFound) {
 		t.Fatalf("get deleted: err = %v", err)

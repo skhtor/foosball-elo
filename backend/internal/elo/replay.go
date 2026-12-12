@@ -43,6 +43,17 @@ type Result struct {
 // team 2's. This matches the original CreateGame behaviour, so a tied legacy
 // game counts as a team 2 win. New writes reject ties before reaching here.
 // A game where either team has no participants changes no ratings.
+//
+// Each player's change uses their own K (see KFor), based on how many games
+// they played before this one: delta_i = round(K_i * (actual - expected)).
+// Expected score still comes from the team average ratings. Teammates with
+// different game counts therefore get different changes, and a game is no
+// longer exactly zero-sum when a player on provisional K is involved. This is
+// intended: new players move faster while established players move as before.
+//
+// A game with an empty team changes no ratings but still counts towards each
+// participant's games played, and so towards their provisional games. This
+// matches GamesPlayed, the number shown to users.
 func Replay(games []Game) Result {
 	res := Result{
 		PerGame:     make(map[int][]ParticipantResult, len(games)),
@@ -71,21 +82,29 @@ func Replay(games []Game) Result {
 			}
 		}
 
-		var delta1, delta2 int
-		if len(team1) > 0 && len(team2) > 0 {
-			delta1, delta2 = CalculateNewRatings(
-				AverageRating(team1),
-				AverageRating(team2),
-				score1 > score2,
-			)
+		var actual1, actual2, expected1, expected2 float64
+		rated := len(team1) > 0 && len(team2) > 0
+		if rated {
+			expected1 = ExpectedScore(AverageRating(team1), AverageRating(team2))
+			expected2 = 1 - expected1
+			if score1 > score2 {
+				actual1 = 1
+			} else {
+				actual2 = 1
+			}
 		}
 
 		out := make([]ParticipantResult, 0, len(g.Participants))
 		for _, p := range g.Participants {
 			before := current(p.PlayerID)
-			delta := delta2
-			if p.Team == 1 {
-				delta = delta1
+			delta := 0
+			if rated {
+				k := KFor(res.GamesPlayed[p.PlayerID])
+				if p.Team == 1 {
+					delta = Delta(k, actual1, expected1)
+				} else {
+					delta = Delta(k, actual2, expected2)
+				}
 			}
 			after := before + delta
 			out = append(out, ParticipantResult{PlayerID: p.PlayerID, RatingBefore: before, RatingAfter: after})

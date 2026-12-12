@@ -10,13 +10,6 @@ Deferred work from the `/plan-eng-review` of the tournaments design (2026-12-13)
 - **Context:** `tournament_entrants` assumes fixed teams, so this adds a per-round team assignment table. Start with a pure generator and tests in `internal/tournament`.
 - **Depends on:** Tournament PR (PR 2) shipped.
 
-## Provisional K-factor for new players
-- **What:** Use a higher K (about 48-64) for a player's first ~10 games, then 32.
-- **Why:** Play is occasional, so each player has few games and ratings converge slowly with a fixed K of 32.
-- **Pros:** Ratings settle sooner and seed brackets more fairly. Small change inside `Replay`, which already knows each player's game count.
-- **Cons:** Early results swing ratings more. It changes every historical rating on the first replay, so decide it before the D3 dry run.
-- **Context:** `elo.KFactor` is a constant (32) in `backend/internal/elo/elo.go`. Replay would take a per-player K from games played so far in that replay. Decide whether each doubles player uses their own K. Tune using the `cmd/replay --dry-run` diff on real data.
-- **Depends on:** `elo.Replay` (T1) and `cmd/replay` (T6).
 
 ## Balanced-team suggestions for doubles
 - **What:** For 4 chosen players, suggest the 2v2 split with the smallest gap between team average ratings. Use it on the game form and for doubles tournament draws.

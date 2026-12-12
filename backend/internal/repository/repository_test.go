@@ -70,7 +70,7 @@ func TestCreateGameUpdatesRatingsAndRecord(t *testing.T) {
 	ids := addPlayers(t, repo, 2)
 
 	g := mustCreate(t, repo, singles(ids[0], ids[1], 10, 4))
-	if len(g.Players) != 2 || g.Players[0].RatingAfter != 1516 || g.Players[1].RatingAfter != 1484 {
+	if len(g.Players) != 2 || g.Players[0].RatingAfter != 1524 || g.Players[1].RatingAfter != 1476 {
 		t.Fatalf("game result = %+v", g.Players)
 	}
 
@@ -78,7 +78,7 @@ func TestCreateGameUpdatesRatingsAndRecord(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if board[0].ID != ids[0] || board[0].Rating != 1516 || board[0].Wins != 1 || board[0].Losses != 0 || board[0].GamesPlayed != 1 {
+	if board[0].ID != ids[0] || board[0].Rating != 1524 || board[0].Wins != 1 || board[0].Losses != 0 || board[0].GamesPlayed != 1 {
 		t.Fatalf("leader = %+v", board[0])
 	}
 	if board[1].Wins != 0 || board[1].Losses != 1 {
@@ -95,11 +95,11 @@ func TestEditGameChangesRatings(t *testing.T) {
 	if err := repo.UpdateGame(ctx, g.ID, 0, 10); err != nil {
 		t.Fatalf("update: %v", err)
 	}
-	if got := rating(t, repo, ids[0]); got != 1484 {
-		t.Fatalf("player 1 rating after flip = %d, want 1484", got)
+	if got := rating(t, repo, ids[0]); got != 1476 {
+		t.Fatalf("player 1 rating after flip = %d, want 1476", got)
 	}
-	if got := rating(t, repo, ids[1]); got != 1516 {
-		t.Fatalf("player 2 rating after flip = %d, want 1516", got)
+	if got := rating(t, repo, ids[1]); got != 1524 {
+		t.Fatalf("player 2 rating after flip = %d, want 1524", got)
 	}
 }
 
@@ -267,8 +267,8 @@ func TestArchiveHidesPlayerButKeepsHistory(t *testing.T) {
 	}
 
 	// The archived player still counts in replay, so the winner keeps their rating.
-	if got := rating(t, repo, ids[0]); got != 1516 {
-		t.Fatalf("winner rating = %d, want 1516", got)
+	if got := rating(t, repo, ids[0]); got != 1524 {
+		t.Fatalf("winner rating = %d, want 1524", got)
 	}
 	// New games cannot include an archived player.
 	if _, err := repo.CreateGame(ctx, singles(ids[0], ids[1], 10, 0)); !errors.Is(err, repository.ErrInvalid) {
@@ -298,8 +298,8 @@ func TestDeletePlayerOnlyWithoutGames(t *testing.T) {
 		t.Fatalf("second delete: err = %v, want ErrNotFound", err)
 	}
 	// The remaining player's rating is untouched by the failed delete.
-	if got := rating(t, repo, ids[1]); got != 1484 {
-		t.Fatalf("rating = %d, want 1484", got)
+	if got := rating(t, repo, ids[1]); got != 1476 {
+		t.Fatalf("rating = %d, want 1476", got)
 	}
 }
 
@@ -414,8 +414,8 @@ func TestReplayAllRepairsDriftedRatings(t *testing.T) {
 	if err := repo.ReplayAll(ctx); err != nil {
 		t.Fatalf("replay: %v", err)
 	}
-	if got := rating(t, repo, ids[0]); got != 1516 {
-		t.Fatalf("player 1 = %d, want 1516", got)
+	if got := rating(t, repo, ids[0]); got != 1524 {
+		t.Fatalf("player 1 = %d, want 1524", got)
 	}
 	if got := rating(t, repo, ids[2]); got != elo.InitialRating {
 		t.Fatalf("player with no games = %d, want %d", got, elo.InitialRating)

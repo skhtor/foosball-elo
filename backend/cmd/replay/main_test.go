@@ -19,7 +19,7 @@ func seedDrift(t *testing.T) (context.Context, func() int) {
 		INSERT INTO players (name, rating, games_played) VALUES ('Ann', 1700, 1), ('Ben', 1300, 1), ('Cy', 1500, 0);
 		INSERT INTO games (game_type) VALUES ('singles');
 		INSERT INTO game_participants (game_id, player_id, team, score, rating_before, rating_after)
-			VALUES (1, 1, 1, 10, 1500, 1516), (1, 2, 2, 3, 1500, 1484);`); err != nil {
+			VALUES (1, 1, 1, 10, 1500, 1524), (1, 2, 2, 3, 1500, 1476);`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -58,7 +58,7 @@ func TestApplySavesAndThenNothingChanges(t *testing.T) {
 		INSERT INTO players (name, rating, games_played) VALUES ('Ann', 1700, 1), ('Ben', 1300, 1);
 		INSERT INTO games (game_type) VALUES ('singles');
 		INSERT INTO game_participants (game_id, player_id, team, score, rating_before, rating_after)
-			VALUES (1, 1, 1, 10, 1500, 1516), (1, 2, 2, 3, 1500, 1484);`); err != nil {
+			VALUES (1, 1, 1, 10, 1500, 1524), (1, 2, 2, 3, 1500, 1476);`); err != nil {
 		t.Fatal(err)
 	}
 	devnull, _ := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
@@ -69,8 +69,8 @@ func TestApplySavesAndThenNothingChanges(t *testing.T) {
 		t.Fatalf("apply: changed=%d err=%v", changed, err)
 	}
 	var rating int
-	if err := pool.QueryRow(ctx, `SELECT rating FROM players WHERE name = 'Ann'`).Scan(&rating); err != nil || rating != 1516 {
-		t.Fatalf("Ann rating = %d (err %v), want 1516", rating, err)
+	if err := pool.QueryRow(ctx, `SELECT rating FROM players WHERE name = 'Ann'`).Scan(&rating); err != nil || rating != 1524 {
+		t.Fatalf("Ann rating = %d (err %v), want 1524", rating, err)
 	}
 	if changed, err := run(ctx, pool, false, devnull); err != nil || changed != 0 {
 		t.Fatalf("after apply, preview changed=%d err=%v, want 0", changed, err)
