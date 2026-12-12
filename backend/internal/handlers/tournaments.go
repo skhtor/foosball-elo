@@ -10,7 +10,7 @@ import (
 )
 
 func (h *Handler) ListTournaments(w http.ResponseWriter, r *http.Request) {
-	list, err := h.repo.ListTournaments(r.Context())
+	list, err := h.repo.ListTournaments(r.Context(), r.URL.Query().Get("include_archived") == "true")
 	if err != nil {
 		respondRepoErr(w, err)
 		return
@@ -54,6 +54,27 @@ func (h *Handler) DeleteTournament(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	respondJSON(w, http.StatusOK, map[string]string{"message": "Tournament deleted and ratings recalculated"})
+}
+
+func (h *Handler) ArchiveTournament(w http.ResponseWriter, r *http.Request) {
+	h.setTournamentArchived(w, r, true)
+}
+
+func (h *Handler) UnarchiveTournament(w http.ResponseWriter, r *http.Request) {
+	h.setTournamentArchived(w, r, false)
+}
+
+func (h *Handler) setTournamentArchived(w http.ResponseWriter, r *http.Request, archived bool) {
+	id, ok := idParam(w, r)
+	if !ok {
+		return
+	}
+	t, err := h.repo.SetTournamentArchived(r.Context(), id, archived)
+	if err != nil {
+		respondRepoErr(w, err)
+		return
+	}
+	respondJSON(w, http.StatusOK, t)
 }
 
 func (h *Handler) StartKnockout(w http.ResponseWriter, r *http.Request) {

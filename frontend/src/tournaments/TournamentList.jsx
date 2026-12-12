@@ -14,7 +14,7 @@ function TournamentList({ readOnly = false }) {
 
   useEffect(() => {
     let cancelled = false
-    get('/tournaments')
+    get('/tournaments', readOnly ? undefined : { include_archived: 'true' })
       .then((data) => {
         if (!cancelled) {
           setList(data || [])
@@ -27,7 +27,7 @@ function TournamentList({ readOnly = false }) {
     return () => {
       cancelled = true
     }
-  }, [attempt])
+  }, [attempt, readOnly])
 
   const load = () => setAttempt((n) => n + 1)
 
@@ -37,15 +37,15 @@ function TournamentList({ readOnly = false }) {
       <main className="tournament">
         <header className="tournament-header">
           <h1>Tournaments</h1>
-          {!readOnly && list?.length > 0 && <Link className="btn btn-primary" to="/tournaments/new">New tournament</Link>}
+          {!readOnly && active(list || []).length > 0 && <Link className="btn btn-primary" to="/tournaments/new">New tournament</Link>}
         </header>
         <ErrorBanner message={error} onRetry={load} />
 
         {list === null && !error && <p className="muted">Loading tournaments...</p>}
 
-        {list && list.length === 0 && (
+        {list && active(list).length === 0 && (
           <section className="empty">
-            <p>No tournaments yet.</p>
+            <p>{archivedOf(list).length > 0 ? 'No active tournaments.' : 'No tournaments yet.'}</p>
             {!readOnly && (
               <>
                 <p className="muted">Start one with the players you have.</p>
@@ -55,24 +55,45 @@ function TournamentList({ readOnly = false }) {
           </section>
         )}
 
-        {list && list.length > 0 && (
+        {list && active(list).length > 0 && (
           <ul className="tournament-list">
-            {list.map((t) => (
-              <li key={t.id}>
-                <Link to={`/tournaments/${t.id}`} className="tournament-list-item">
-                  <span className="tournament-list-name">{t.name}</span>
-                  <span className="muted">
-                    {new Date(t.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
-                    {' · '}{FORMAT_LABELS[t.format]} · {t.entrant_count} teams
-                  </span>
-                  <span className={t.finished ? 'muted' : 'status-live'}>{stageText(t)}</span>
-                </Link>
-              </li>
+            {active(list).map((t) => (
+              <TournamentRow key={t.id} t={t} />
             ))}
           </ul>
         )}
+
+        {list && archivedOf(list).length > 0 && (
+          <section className="section" aria-labelledby="archived-title">
+            <h2 id="archived-title">Archived ({archivedOf(list).length})</h2>
+            <p className="muted">Hidden from the list above. Their games still count towards ratings.</p>
+            <ul className="tournament-list">
+              {archivedOf(list).map((t) => (
+                <TournamentRow key={t.id} t={t} />
+              ))}
+            </ul>
+          </section>
+        )}
       </main>
     </div>
+  )
+}
+
+const active = (list) => list.filter((t) => !t.archived_at)
+const archivedOf = (list) => list.filter((t) => t.archived_at)
+
+function TournamentRow({ t }) {
+  return (
+    <li>
+      <Link to={`/tournaments/${t.id}`} className="tournament-list-item">
+        <span className="tournament-list-name">{t.name}</span>
+        <span className="muted">
+          {new Date(t.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+          {' · '}{FORMAT_LABELS[t.format]} · {t.entrant_count} teams
+        </span>
+        <span className={t.finished ? 'muted' : 'status-live'}>{stageText(t)}</span>
+      </Link>
+    </li>
   )
 }
 

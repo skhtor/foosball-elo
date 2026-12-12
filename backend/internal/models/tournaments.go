@@ -35,6 +35,9 @@ type Tournament struct {
 	Finished          bool      `json:"finished"`
 	ChampionEntrantID *int      `json:"champion_entrant_id"`
 	ChampionName      string    `json:"champion_name"`
+	// ArchivedAt is set when the tournament is archived: hidden from the main
+	// list and read-only, with its games still counting towards ratings.
+	ArchivedAt *time.Time `json:"archived_at"`
 }
 
 type TournamentDetail struct {
