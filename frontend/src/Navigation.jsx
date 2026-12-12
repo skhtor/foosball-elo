@@ -8,7 +8,7 @@ function Navigation() {
 
   return (
     <header className="site-header">
-      <Link to="/" className="brand">Foosball Elo</Link>
+      <Link to="/" className="brand">Lorenzo Cup</Link>
       <nav aria-label="Main" className="nav">
         <NavLink to="/" end className={cls}>Leaderboard</NavLink>
         <NavLink to="/tournaments" className={cls}>Tournaments</NavLink>
