@@ -321,6 +321,10 @@ button.match-list-item {
   cursor: pointer;
 }
 
+.team-average {
+  white-space: nowrap;
+}
+
 .chips {
   display: flex;
   flex-wrap: wrap;

@@ -295,7 +295,7 @@ function NewTournament() {
                 <li key={p.join('-')}>
                   <span>
                     <span>Team {i + 1}: {nameOf[p[0]]} + {nameOf[p[1]]}</span>{' '}
-                    <span className="muted">avg {teamAverage(p, ratingOf)}</span>
+                    <span className="muted team-average">avg {teamAverage(p, ratingOf)}</span>
                   </span>
                   <button type="button" className="btn btn-secondary" onClick={() => unpair(i)}>Unpair</button>
                 </li>
