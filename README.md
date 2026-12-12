@@ -16,11 +16,8 @@ Web application for tracking foosball ratings using Elo algorithm. Supports sing
 # Start PostgreSQL
 docker-compose up -d postgres
 
-# Run migrations
+# Run backend (it applies any pending migrations on startup)
 cd backend
-make migrate-up
-
-# Run backend
 make run
 
 # Run frontend (separate terminal)
@@ -41,17 +38,27 @@ Ratings are a replay of every game in order (`played_at`, then id), starting eve
 Recording, editing or deleting any game replays the whole history under a database lock, so ratings
 always match the game list. Players are archived instead of deleted so past games keep both sides.
 
-Before the first deploy of this version, preview how the replay changes today's stored ratings:
+To preview how a full replay would change stored ratings, or to apply it (take a backup first):
 
 ```bash
-pg_dump "$DATABASE_URL" > backup.sql   # take a backup first
 cd backend
-make migrate-file FILE=../migrations/002_replay_foundation.sql
-make migrate-file FILE=../migrations/003_tournaments.sql
-make migrate-file FILE=../migrations/004_tournament_archive.sql
-make replay-preview                    # shows stored vs replayed ratings, saves nothing
-make replay-apply                      # saves them
+make replay-preview   # shows stored vs replayed ratings, saves nothing
+make replay-apply     # saves them
 ```
+
+## Database migrations
+
+Migrations live in `backend/migrations/*.sql` and are embedded in the API binary. On startup the API
+applies any pending ones under a Postgres advisory lock and records them in `schema_migrations`. A
+failed migration stops the server from starting, so a Kubernetes rollout fails while the old pod
+keeps serving.
+
+To add one, create the next numbered file (for example `005_something.sql`) and write it so it is safe
+to re-run. It may wrap itself in `BEGIN;` / `COMMIT;` lines; the runner strips those and runs the file
+and its record in one transaction.
+
+To migrate without starting the server: `cd backend && make migrate-up`. Set `SKIP_MIGRATIONS=true` to
+start the API without migrating.
 
 ## Tests
 

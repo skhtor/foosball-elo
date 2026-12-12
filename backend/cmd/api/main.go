@@ -16,7 +16,9 @@ import (
 	"github.com/joho/godotenv"
 	"github.com/sassoonkuyumcian/foosball-elo/internal/handlers"
 	appmiddleware "github.com/sassoonkuyumcian/foosball-elo/internal/middleware"
+	"github.com/sassoonkuyumcian/foosball-elo/internal/migrate"
 	"github.com/sassoonkuyumcian/foosball-elo/internal/repository"
+	"github.com/sassoonkuyumcian/foosball-elo/migrations"
 )
 
 func main() {
@@ -41,6 +43,12 @@ func main() {
 
 	if err := pool.Ping(context.Background()); err != nil {
 		log.Fatal("Unable to ping database:", err)
+	}
+
+	if os.Getenv("SKIP_MIGRATIONS") == "true" {
+		log.Println("WARNING: SKIP_MIGRATIONS=true, not applying database migrations")
+	} else if _, err := migrate.Run(context.Background(), pool, migrations.FS, log.Printf); err != nil {
+		log.Fatal("Database migration failed: ", err)
 	}
 
 	repo := repository.New(pool)

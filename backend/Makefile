@@ -7,12 +7,14 @@ build:
 	go build -o bin/api cmd/api/main.go
 
 DATABASE_URL ?= postgres://foosball:foosball@localhost:5432/foosball?sslmode=disable
+export DATABASE_URL
 
-# Applies every migration in order. 001 is not idempotent (its indexes lack IF NOT EXISTS),
-# so on an existing database use: make migrate-file FILE=../migrations/002_replay_foundation.sql
+# Applies pending migrations with the same embedded runner the API runs at startup.
+# Already-applied files are recorded in schema_migrations and skipped.
 migrate-up:
-	for f in ../migrations/*.sql; do psql "$(DATABASE_URL)" -v ON_ERROR_STOP=1 -f $$f || exit 1; done
+	go run ./cmd/migrate
 
+# Runs one SQL file directly, bypassing schema_migrations (manual repairs only).
 migrate-file:
 	psql "$(DATABASE_URL)" -v ON_ERROR_STOP=1 -f $(FILE)
 

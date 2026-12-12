@@ -6,21 +6,31 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path/filepath"
-	"sort"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/sassoonkuyumcian/foosball-elo/internal/migrate"
+	"github.com/sassoonkuyumcian/foosball-elo/migrations"
 )
 
 var counter atomic.Int64
 
-// New returns a pool whose search_path points at a fresh schema. The schema is
-// dropped when the test ends.
+// New returns a pool whose search_path points at a fresh schema with all
+// migrations applied by the embedded runner. The schema is dropped when the
+// test ends.
 func New(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	pool := NewEmpty(t)
+	if _, err := migrate.Run(context.Background(), pool, migrations.FS, nil); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	return pool
+}
+
+// NewEmpty is like New but applies no migrations.
+func NewEmpty(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 
 	url := os.Getenv("TEST_DATABASE_URL")
@@ -59,38 +69,5 @@ func New(t *testing.T) *pgxpool.Pool {
 		admin.Close()
 	})
 
-	for _, file := range migrationFiles(t) {
-		sql, err := os.ReadFile(file)
-		if err != nil {
-			t.Fatalf("read %s: %v", file, err)
-		}
-		if _, err := pool.Exec(ctx, string(sql)); err != nil {
-			t.Fatalf("apply %s: %v", filepath.Base(file), err)
-		}
-	}
 	return pool
-}
-
-func migrationFiles(t *testing.T) []string {
-	t.Helper()
-	dir, err := os.Getwd()
-	if err != nil {
-		t.Fatalf("getwd: %v", err)
-	}
-	for {
-		candidate := filepath.Join(dir, "migrations")
-		if st, err := os.Stat(candidate); err == nil && st.IsDir() {
-			files, err := filepath.Glob(filepath.Join(candidate, "*.sql"))
-			if err != nil {
-				t.Fatalf("glob: %v", err)
-			}
-			sort.Strings(files)
-			return files
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir || strings.TrimSpace(parent) == "" {
-			t.Fatal("migrations directory not found")
-		}
-		dir = parent
-	}
 }

@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS game_participants (
     created_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX idx_players_rating ON players(rating DESC);
-CREATE INDEX idx_games_created_at ON games(created_at DESC);
-CREATE INDEX idx_game_participants_game_id ON game_participants(game_id);
-CREATE INDEX idx_game_participants_player_id ON game_participants(player_id);
+CREATE INDEX IF NOT EXISTS idx_players_rating ON players(rating DESC);
+CREATE INDEX IF NOT EXISTS idx_games_created_at ON games(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_game_participants_game_id ON game_participants(game_id);
+CREATE INDEX IF NOT EXISTS idx_game_participants_player_id ON game_participants(player_id);
