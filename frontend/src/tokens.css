@@ -1,18 +1,25 @@
-/* Design tokens from DESIGN.md. The tournament screens use these now; the rest
-   of the app moves to them in the restyle. */
+/* Design tokens. DESIGN.md is the source of truth; keep the two in step. */
 :root {
-  --felt: #1f6f4a;
+  --felt: #1f6f4a;      /* the one accent: foosball-table green */
   --felt-dark: #17573a;
+  --felt-tint: #e7f1ec;
   --felt-ink: #ffffff;
-  --paper: #f6f4ef;
-  --surface: #ffffff;
-  --ink: #1c1c1a;
-  --muted: #5f5f58;
-  --line: #d9d6cc;
+  --paper: #f6f4ef;     /* page background */
+  --surface: #ffffff;   /* cards, tables, dialogs */
+  --ink: #1c1c1a;       /* body text */
+  --muted: #5f5f58;     /* secondary text */
+  --line: #d9d6cc;      /* borders and dividers */
   --win: var(--felt);
+  --loss: #9a2b22;
   --danger: #b3261e;
   --danger-tint: #fbeaea;
-  --step: 4px;
+  --link: #17573a;
+  --link-visited: #5b3f7a;
+
+  --font-display: 'Barlow Semi Condensed', 'Arial Narrow', sans-serif; /* headings, scores, ranks */
+  --font-body: 'Source Sans 3', 'Helvetica Neue', sans-serif;
+
+  --step: 4px;          /* spacing scale: 4, 8, 12, 16, 24, 32 */
   --radius: 6px;
-  --target: 44px;
+  --target: 44px;       /* minimum touch target */
 }

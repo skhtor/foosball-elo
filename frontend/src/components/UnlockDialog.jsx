@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { UNLOCK_EVENT, cancelUnlock, finishUnlock, setToken } from '../api'
+import Modal from './Modal'
 
 // Asks for the write token when a change needs it. Mount once near the app root.
 function UnlockDialog() {
@@ -7,6 +8,7 @@ function UnlockDialog() {
   const [reason, setReason] = useState('missing')
   const [value, setValue] = useState('')
   const inputRef = useRef(null)
+  const titleId = useId()
 
   useEffect(() => {
     const onNeeded = (e) => {
@@ -17,10 +19,6 @@ function UnlockDialog() {
     window.addEventListener(UNLOCK_EVENT, onNeeded)
     return () => window.removeEventListener(UNLOCK_EVENT, onNeeded)
   }, [])
-
-  useEffect(() => {
-    if (open) inputRef.current?.focus()
-  }, [open])
 
   if (!open) return null
 
@@ -39,45 +37,30 @@ function UnlockDialog() {
   }
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        background: 'rgba(0,0,0,0.4)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: 2000,
-      }}
-      onKeyDown={(e) => e.key === 'Escape' && close()}
-    >
-      <form
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="unlock-title"
-        onSubmit={submit}
-        style={{ background: 'white', padding: '24px', borderRadius: '8px', width: 'min(420px, 92vw)' }}
-      >
-        <h2 id="unlock-title" style={{ marginTop: 0 }}>Unlock editing</h2>
+    <Modal labelledBy={titleId} onClose={close} initialFocus={inputRef}>
+      <form onSubmit={submit} className="modal-body">
+        <h2 id={titleId} className="modal-title">Unlock editing</h2>
+        <p className="muted">Changes need the write token. It's saved in this browser.</p>
         {reason === 'rejected' && (
-          <p role="alert" style={{ color: '#7f1d1d' }}>That token didn't work. Check it and try again.</p>
+          <p role="alert" className="form-error">That token didn't work. Check it and try again.</p>
         )}
-        <label htmlFor="write-token" style={{ display: 'block', marginBottom: '6px' }}>Write token</label>
-        <input
-          id="write-token"
-          ref={inputRef}
-          type="password"
-          autoComplete="off"
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          style={{ width: '100%', boxSizing: 'border-box', marginBottom: '16px' }}
-        />
-        <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
-          <button type="button" onClick={close}>Cancel</button>
-          <button type="submit">Unlock</button>
+        <div className="field">
+          <label htmlFor="write-token">Write token</label>
+          <input
+            id="write-token"
+            ref={inputRef}
+            type="password"
+            autoComplete="off"
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+          />
+        </div>
+        <div className="modal-actions">
+          <button type="button" className="btn btn-secondary" onClick={close}>Cancel</button>
+          <button type="submit" className="btn btn-primary">Unlock</button>
         </div>
       </form>
-    </div>
+    </Modal>
   )
 }
 

@@ -179,7 +179,7 @@ function TournamentPage({ readOnly = false }) {
     <div className="app">
       <Navigation />
       <main className="tournament">
-        <p><Link to="/tournaments">‹ Tournaments</Link></p>
+        <p><Link to="/tournaments" className="back-link">‹ Tournaments</Link></p>
         <header className="tournament-header">
           <h1>{t.name}</h1>
           <p className="muted">

@@ -1,19 +1,10 @@
+/* Tournament screens only. Buttons, fields, dialogs and tables come from App.css. */
 @import './tokens.css';
-
-/* ---------- layout ---------- */
 
 .tournament {
   display: grid;
   grid-template-columns: minmax(0, 1fr); /* let wide tables scroll instead of widening the page */
   gap: calc(var(--step) * 5);
-  max-width: 1100px;
-  margin: 0 auto;
-  color: var(--ink);
-}
-
-.tournament h1 {
-  text-align: left;
-  margin: 0;
 }
 
 .tournament-header {
@@ -24,91 +15,11 @@
   gap: calc(var(--step) * 2);
 }
 
-.muted {
-  color: var(--muted);
-}
-
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-
-.num {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-/* ---------- buttons ---------- */
-
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: var(--target);
-  padding: calc(var(--step) * 2) calc(var(--step) * 4);
-  border: 1px solid transparent;
-  border-radius: var(--radius);
-  font-size: 15px;
+.back-link {
   font-weight: 600;
-  text-decoration: none;
-  cursor: pointer;
-  margin: 0;
 }
 
-.btn:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.btn-primary {
-  background: var(--felt);
-  color: var(--felt-ink);
-}
-
-.btn-primary:hover:not(:disabled) {
-  background: var(--felt-dark);
-}
-
-.btn-secondary {
-  background: var(--surface);
-  color: var(--ink);
-  border-color: var(--line);
-}
-
-.btn-secondary:hover:not(:disabled) {
-  background: var(--paper);
-}
-
-.btn-danger {
-  background: var(--danger);
-  color: #fff;
-}
-
-.btn-danger-quiet {
-  background: transparent;
-  color: var(--danger);
-  border-color: var(--danger);
-  margin-right: auto;
-}
-
-.btn-wide {
-  width: 100%;
-}
-
-.btn:focus-visible,
-.tab:focus-visible,
-.chip:focus-visible,
-.match-box-button:focus-visible,
-.match-list-item:focus-visible {
-  outline: 3px solid var(--felt);
-  outline-offset: 2px;
-}
-
-/* ---------- next up ---------- */
+/* ---------- cards ---------- */
 
 .next-up,
 .cut,
@@ -123,8 +34,8 @@
   gap: calc(var(--step) * 3);
 }
 
-.next-up-title {
-  margin: 0;
+.next-up {
+  border-top: 4px solid var(--felt);
 }
 
 .next-up-teams {
@@ -132,12 +43,16 @@
   flex-wrap: wrap;
   gap: calc(var(--step) * 3);
   align-items: baseline;
-  font-size: 22px;
+  font-family: var(--font-display);
+  font-size: 26px;
   font-weight: 700;
 }
 
 .next-up-teams .vs {
+  font-family: var(--font-body);
   font-size: 15px;
+  font-weight: 400;
+  color: var(--muted);
 }
 
 .result-buttons {
@@ -149,11 +64,11 @@
 .btn-result {
   min-height: 56px;
   font-size: 17px;
+  white-space: normal;
 }
 
 .also-ready ul,
 .pairings,
-.undone-list,
 .match-list,
 .tournament-list,
 .pair-list,
@@ -172,21 +87,16 @@
 }
 
 .undone-list {
-  list-style: disc;
   padding-left: 1.2em;
 }
 
-.champion-text {
-  font-size: 20px;
+.champion {
+  border-top: 4px solid var(--felt);
 }
 
-.notice {
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: calc(var(--step) * 3);
-  display: grid;
-  gap: calc(var(--step) * 2);
+.champion-text {
+  font-family: var(--font-display);
+  font-size: 24px;
 }
 
 /* ---------- tabs ---------- */
@@ -204,13 +114,12 @@
   color: var(--muted);
   border: none;
   border-bottom: 3px solid transparent;
-  border-radius: 0;
   font-size: 15px;
-  margin: 0;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .tab:hover {
-  background: transparent;
   color: var(--ink);
 }
 
@@ -224,6 +133,15 @@
   border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: calc(var(--step) * 4);
+}
+
+.tab:focus-visible,
+.chip:focus-visible,
+.match-box-button:focus-visible,
+.match-list-item:focus-visible,
+.tournament-list-item:focus-visible {
+  outline: 3px solid var(--felt);
+  outline-offset: 2px;
 }
 
 /* ---------- bracket ---------- */
@@ -265,8 +183,6 @@
   background: var(--surface);
   color: var(--ink);
   text-align: left;
-  font: inherit;
-  margin: 0;
 }
 
 .match-box-button {
@@ -305,6 +221,8 @@
 }
 
 .match-score {
+  font-family: var(--font-display);
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
@@ -317,14 +235,8 @@
 
 /* ---------- table ---------- */
 
-.table-wrap {
-  overflow-x: auto;
-}
-
-.standings th[scope='row'] {
+.standings tbody th {
   font-weight: 600;
-  background: none;
-  color: var(--ink);
 }
 
 .standings tr.cut-line td,
@@ -363,9 +275,16 @@
   background: var(--surface);
   color: var(--ink);
   text-align: left;
-  font: inherit;
   text-decoration: none;
-  margin: 0;
+}
+
+.tournament-list-item:visited {
+  color: var(--ink);
+}
+
+.tournament-list-item:hover,
+button.match-list-item:hover {
+  background: var(--paper);
 }
 
 button.match-list-item {
@@ -373,6 +292,8 @@ button.match-list-item {
 }
 
 .tournament-list-name {
+  font-family: var(--font-display);
+  font-size: 19px;
   font-weight: 700;
 }
 
@@ -382,39 +303,6 @@ button.match-list-item {
 }
 
 /* ---------- setup ---------- */
-
-.setup fieldset {
-  border: none;
-  display: grid;
-  gap: calc(var(--step) * 2);
-}
-
-.setup legend {
-  font-weight: 600;
-  margin-bottom: calc(var(--step) * 2);
-}
-
-.field {
-  display: grid;
-  gap: var(--step);
-}
-
-.field label {
-  font-weight: 600;
-}
-
-.field input {
-  min-height: var(--target);
-  font-size: 16px;
-}
-
-.choice {
-  display: flex;
-  align-items: center;
-  gap: calc(var(--step) * 3);
-  min-height: var(--target);
-  cursor: pointer;
-}
 
 .row-actions {
   display: flex;
@@ -432,13 +320,6 @@ button.match-list-item {
   cursor: pointer;
 }
 
-.checklist-row input,
-.choice input {
-  width: 20px;
-  height: 20px;
-  accent-color: var(--felt);
-}
-
 .chips {
   display: flex;
   flex-wrap: wrap;
@@ -453,21 +334,18 @@ button.match-list-item {
   background: var(--surface);
   color: var(--ink);
   font-size: 15px;
-  margin: 0;
+  cursor: pointer;
 }
 
 .chip:hover {
   background: var(--paper);
 }
 
-.chip-selected {
+.chip-selected,
+.chip-selected:hover {
   background: var(--felt);
   border-color: var(--felt);
   color: var(--felt-ink);
-}
-
-.chip-selected:hover {
-  background: var(--felt-dark);
 }
 
 .sticky-footer {
@@ -487,46 +365,7 @@ button.match-list-item {
   margin-right: auto;
 }
 
-/* ---------- dialogs and toast ---------- */
-
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(28, 28, 26, 0.45);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: calc(var(--step) * 4);
-  z-index: 2000;
-}
-
-.modal {
-  background: var(--surface);
-  color: var(--ink);
-  border-radius: var(--radius);
-  padding: calc(var(--step) * 6);
-  width: min(520px, 100%);
-  max-height: 90vh;
-  overflow-y: auto;
-  display: grid;
-  gap: calc(var(--step) * 4);
-}
-
-.modal-title {
-  margin: 0;
-}
-
-.modal-body {
-  display: grid;
-  gap: calc(var(--step) * 3);
-}
-
-.modal-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: calc(var(--step) * 2);
-}
+/* ---------- match dialog and toast ---------- */
 
 .match-form {
   display: grid;
@@ -534,15 +373,11 @@ button.match-list-item {
 }
 
 .winner-choice {
-  border: none;
-  display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: calc(var(--step) * 2);
 }
 
 .winner-choice legend {
-  font-weight: 600;
-  margin-bottom: calc(var(--step) * 2);
+  grid-column: 1 / -1;
 }
 
 .winner-choice .choice {
@@ -562,16 +397,13 @@ button.match-list-item {
   gap: calc(var(--step) * 3);
 }
 
-.form-error {
-  color: var(--danger);
-}
-
 .toast {
   position: fixed;
   left: 16px;
   right: 16px;
   margin: 0 auto;
   width: fit-content;
+  max-width: 480px;
   bottom: calc(var(--step) * 6 + env(safe-area-inset-bottom, 0px));
   display: flex;
   align-items: center;
@@ -581,7 +413,6 @@ button.match-list-item {
   color: #fff;
   border-radius: var(--radius);
   z-index: 1500;
-  max-width: 480px;
 }
 
 .toast-message {
@@ -607,12 +438,5 @@ button.match-list-item {
   .cut,
   .setup {
     padding: calc(var(--step) * 4);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  * {
-    transition: none !important;
-    animation: none !important;
   }
 }
