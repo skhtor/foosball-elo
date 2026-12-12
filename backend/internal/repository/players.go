@@ -117,7 +117,7 @@ func (r *Repository) DeletePlayer(ctx context.Context, playerID int) error {
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23503" { // foreign_key_violation
-			return conflict("player has games; archive them instead")
+			return conflict("player has games or tournament entries; archive them instead")
 		}
 		return err
 	}

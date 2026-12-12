@@ -80,6 +80,14 @@ func main() {
 		r.Put("/games/{id}", handler.UpdateGame)
 		r.Delete("/games/{id}", handler.DeleteGame)
 		r.Get("/leaderboard", handler.Leaderboard)
+		r.Get("/tournaments", handler.ListTournaments)
+		r.Post("/tournaments", handler.CreateTournament)
+		r.Get("/tournaments/{id}", handler.GetTournament)
+		r.Delete("/tournaments/{id}", handler.DeleteTournament)
+		r.Post("/tournaments/{id}/knockout", handler.StartKnockout)
+		r.Post("/tournaments/{id}/matches/{matchID}/result", handler.RecordResult)
+		r.Put("/tournaments/{id}/matches/{matchID}/result", handler.CorrectResult)
+		r.Delete("/tournaments/{id}/matches/{matchID}/result", handler.UndoResult)
 	})
 
 	srv := &http.Server{

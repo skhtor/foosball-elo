@@ -17,6 +17,8 @@ var (
 type Error struct {
 	Kind    error
 	Message string
+	// Details is optional extra data for the client, sent as "details".
+	Details any
 }
 
 func (e *Error) Error() string { return e.Message }
@@ -32,4 +34,8 @@ func invalid(format string, args ...any) error {
 
 func conflict(format string, args ...any) error {
 	return &Error{Kind: ErrConflict, Message: fmt.Sprintf(format, args...)}
+}
+
+func conflictWith(details any, format string, args ...any) error {
+	return &Error{Kind: ErrConflict, Message: fmt.Sprintf(format, args...), Details: details}
 }

@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -33,28 +34,9 @@ func (r *Repository) CreateGame(ctx context.Context, req models.CreateGameReques
 		return nil, err
 	}
 
-	var gameID int
-	if req.PlayedAt != nil {
-		err = tx.QueryRow(ctx, `INSERT INTO games (game_type, played_at) VALUES ($1, $2) RETURNING id`,
-			req.GameType, *req.PlayedAt).Scan(&gameID)
-	} else {
-		err = tx.QueryRow(ctx, `INSERT INTO games (game_type) VALUES ($1) RETURNING id`,
-			req.GameType).Scan(&gameID)
-	}
+	gameID, err := insertGame(ctx, tx, req.GameType, req.Teams, req.PlayedAt, nil)
 	if err != nil {
 		return nil, err
-	}
-
-	// Ratings here are placeholders; Replay overwrites them below.
-	for i, team := range req.Teams {
-		for _, playerID := range team.PlayerIDs {
-			if _, err := tx.Exec(ctx,
-				`INSERT INTO game_participants (game_id, player_id, team, score, rating_before, rating_after)
-				 VALUES ($1, $2, $3, $4, $5, $5)`,
-				gameID, playerID, i+1, team.Score, elo.InitialRating); err != nil {
-				return nil, err
-			}
-		}
 	}
 
 	if err := Replay(ctx, tx); err != nil {
@@ -69,6 +51,58 @@ func (r *Repository) CreateGame(ctx context.Context, req models.CreateGameReques
 		return nil, err
 	}
 	return game, nil
+}
+
+// insertGame writes a game and its participants. Team 1 is teams[0]. The
+// stored ratings are placeholders until the caller runs Replay.
+func insertGame(ctx context.Context, tx pgx.Tx, gameType string, teams []models.CreateGameTeam, playedAt *time.Time, tournamentID *int) (int, error) {
+	var gameID int
+	err := tx.QueryRow(ctx,
+		`INSERT INTO games (game_type, played_at, tournament_id) VALUES ($1, COALESCE($2, NOW()), $3) RETURNING id`,
+		gameType, playedAt, tournamentID).Scan(&gameID)
+	if err != nil {
+		return 0, err
+	}
+	for i, team := range teams {
+		for _, playerID := range team.PlayerIDs {
+			if _, err := tx.Exec(ctx,
+				`INSERT INTO game_participants (game_id, player_id, team, score, rating_before, rating_after)
+				 VALUES ($1, $2, $3, $4, $5, $5)`,
+				gameID, playerID, i+1, team.Score, elo.InitialRating); err != nil {
+				return 0, err
+			}
+		}
+	}
+	return gameID, nil
+}
+
+// setGameScores changes both teams' scores on a game.
+func setGameScores(ctx context.Context, tx pgx.Tx, gameID, team1Score, team2Score int) (bool, error) {
+	tag, err := tx.Exec(ctx,
+		`UPDATE game_participants SET score = CASE WHEN team = 1 THEN $2::int ELSE $3::int END WHERE game_id = $1`,
+		gameID, team1Score, team2Score)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
+// requireStandaloneGame returns not-found for a missing game, and a conflict
+// for a game that belongs to a tournament: those are changed from the
+// tournament so the bracket stays consistent.
+func requireStandaloneGame(ctx context.Context, tx pgx.Tx, gameID int) error {
+	var tournamentID *int
+	err := tx.QueryRow(ctx, `SELECT tournament_id FROM games WHERE id = $1`, gameID).Scan(&tournamentID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return notFound("game not found")
+	}
+	if err != nil {
+		return err
+	}
+	if tournamentID != nil {
+		return conflict("this game is part of a tournament; change it from the tournament page")
+	}
+	return nil
 }
 
 // checkPlayersAvailable returns an invalid-input error when a player does not
@@ -120,14 +154,11 @@ func (r *Repository) UpdateGame(ctx context.Context, gameID, team1Score, team2Sc
 		return err
 	}
 
-	tag, err := tx.Exec(ctx,
-		`UPDATE game_participants SET score = CASE WHEN team = 1 THEN $2::int ELSE $3::int END WHERE game_id = $1`,
-		gameID, team1Score, team2Score)
-	if err != nil {
+	if err := requireStandaloneGame(ctx, tx, gameID); err != nil {
 		return err
 	}
-	if tag.RowsAffected() == 0 {
-		return notFound("game not found")
+	if _, err := setGameScores(ctx, tx, gameID, team1Score, team2Score); err != nil {
+		return err
 	}
 
 	if err := Replay(ctx, tx); err != nil {
@@ -148,12 +179,11 @@ func (r *Repository) DeleteGame(ctx context.Context, gameID int) error {
 		return err
 	}
 
-	tag, err := tx.Exec(ctx, `DELETE FROM games WHERE id = $1`, gameID)
-	if err != nil {
+	if err := requireStandaloneGame(ctx, tx, gameID); err != nil {
 		return err
 	}
-	if tag.RowsAffected() == 0 {
-		return notFound("game not found")
+	if _, err := tx.Exec(ctx, `DELETE FROM games WHERE id = $1`, gameID); err != nil {
+		return err
 	}
 
 	if err := Replay(ctx, tx); err != nil {
@@ -207,6 +237,7 @@ func (r *Repository) ListGames(ctx context.Context, opts ListGamesOptions) ([]mo
 // querier is satisfied by both pgx.Tx and *pgxpool.Pool.
 type querier interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
 func getGame(ctx context.Context, q querier, id int) (*models.Game, error) {
@@ -223,7 +254,7 @@ func getGame(ctx context.Context, q querier, id int) (*models.Game, error) {
 // loadGames returns the given games, newest first, with their participants.
 func loadGames(ctx context.Context, q querier, ids []int) ([]models.Game, error) {
 	rows, err := q.Query(ctx, `
-		SELECT g.id, g.game_type, g.played_at, gp.player_id, p.name, gp.team, gp.score, gp.rating_before, gp.rating_after
+		SELECT g.id, g.game_type, g.played_at, g.tournament_id, gp.player_id, p.name, gp.team, gp.score, gp.rating_before, gp.rating_after
 		FROM games g
 		JOIN game_participants gp ON gp.game_id = g.id
 		JOIN players p ON p.id = gp.player_id
@@ -239,12 +270,13 @@ func loadGames(ctx context.Context, q querier, ids []int) ([]models.Game, error)
 		var id int
 		var gameType string
 		var playedAt time.Time
+		var tournamentID *int
 		var gp models.GamePlayer
-		if err := rows.Scan(&id, &gameType, &playedAt, &gp.PlayerID, &gp.PlayerName, &gp.Team, &gp.Score, &gp.RatingBefore, &gp.RatingAfter); err != nil {
+		if err := rows.Scan(&id, &gameType, &playedAt, &tournamentID, &gp.PlayerID, &gp.PlayerName, &gp.Team, &gp.Score, &gp.RatingBefore, &gp.RatingAfter); err != nil {
 			return nil, err
 		}
 		if len(games) == 0 || games[len(games)-1].ID != id {
-			games = append(games, models.Game{ID: id, GameType: gameType, PlayedAt: playedAt, Players: []models.GamePlayer{}})
+			games = append(games, models.Game{ID: id, GameType: gameType, PlayedAt: playedAt, TournamentID: tournamentID, Players: []models.GamePlayer{}})
 		}
 		last := len(games) - 1
 		games[last].Players = append(games[last].Players, gp)

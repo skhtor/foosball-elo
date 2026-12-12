@@ -45,6 +45,7 @@ Before the first deploy of this version, preview how the replay changes today's 
 pg_dump "$DATABASE_URL" > backup.sql   # take a backup first
 cd backend
 make migrate-file FILE=../migrations/002_replay_foundation.sql
+make migrate-file FILE=../migrations/003_tournaments.sql
 make replay-preview                    # shows stored vs replayed ratings, saves nothing
 make replay-apply                      # saves them
 ```
@@ -68,6 +69,28 @@ make replay-apply                      # saves them
 - `PUT /api/games/{id}` - Correct a game's scores
 - `DELETE /api/games/{id}` - Undo a game
 - `GET /api/leaderboard` - Get current rankings
+
+### Tournaments
+
+Formats: `knockout`, `round_robin`, and `round_robin_knockout` (a round robin, then a knockout
+for the top `advance_count`). Results are ordinary games, so they count towards ratings.
+
+- `GET /api/tournaments` - List tournaments, unfinished first
+- `POST /api/tournaments` - Create: `{"name", "game_type", "format", "advance_count", "teams": [[player ids], ...]}`.
+  Knockout seeds by current rating; round robin keeps the order given.
+- `GET /api/tournaments/{id}` - Entrants, matches, round robin table, `next_match_ids`, and a
+  `knockout_preview` once the round robin is complete
+- `DELETE /api/tournaments/{id}` - Delete it and its games
+- `POST /api/tournaments/{id}/knockout` - End the round robin and build the bracket (409 if teams
+  are tied for the last place; add scores to break the tie)
+- `POST /api/tournaments/{id}/matches/{matchID}/result` - `{"winner_entrant_id", "score_a", "score_b"}`;
+  scores are optional (both or neither)
+- `PUT /api/tournaments/{id}/matches/{matchID}/result` - Correct a result. If a knockout winner
+  changes and later matches were played with the old winner, it returns 409 listing them in
+  `details.undone`; repeat with `?confirm=true` to clear them. `?preview=true` lists them without saving.
+- `DELETE /api/tournaments/{id}/matches/{matchID}/result` - Undo a result (same `preview` / `confirm`)
+
+Tournament games can't be edited or deleted through `/api/games`; use the tournament endpoints.
 
 ## Example API Calls
 

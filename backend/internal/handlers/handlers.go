@@ -316,6 +316,10 @@ func respondRepoErr(w http.ResponseWriter, err error) {
 		case errors.Is(err, repository.ErrInvalid):
 			respondError(w, http.StatusBadRequest, re.Message)
 		case errors.Is(err, repository.ErrConflict):
+			if re.Details != nil {
+				respondJSON(w, http.StatusConflict, map[string]any{"error": re.Message, "details": re.Details})
+				return
+			}
 			respondError(w, http.StatusConflict, re.Message)
 		default:
 			log.Printf("unclassified repository error: %v", err)

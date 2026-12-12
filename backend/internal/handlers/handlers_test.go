@@ -115,3 +115,74 @@ func TestDecodeJSONRejectsBadBodies(t *testing.T) {
 		})
 	}
 }
+
+func TestRespondRepoErrIncludesConflictDetails(t *testing.T) {
+	rec := httptest.NewRecorder()
+	respondRepoErr(rec, &repository.Error{
+		Kind:    repository.ErrConflict,
+		Message: "changing the winner undoes 1 later match(es); confirm to continue",
+		Details: map[string]any{"undone": []map[string]any{{"match_id": 7, "label": "Final"}}},
+	})
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	var body struct {
+		Error   string `json:"error"`
+		Details struct {
+			Undone []struct {
+				MatchID int    `json:"match_id"`
+				Label   string `json:"label"`
+			} `json:"undone"`
+		} `json:"details"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Error == "" || len(body.Details.Undone) != 1 || body.Details.Undone[0].Label != "Final" {
+		t.Fatalf("body = %s", rec.Body.String())
+	}
+}
+
+func TestResultOptions(t *testing.T) {
+	tests := []struct {
+		query         string
+		ok            bool
+		preview, conf bool
+	}{
+		{"", true, false, false},
+		{"preview=true", true, true, false},
+		{"confirm=1", true, false, true},
+		{"preview=false&confirm=true", true, false, true},
+		{"confirm=yes", false, false, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.query, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			opts, ok := resultOptions(rec, httptest.NewRequest(http.MethodPut, "/x?"+tt.query, nil))
+			if ok != tt.ok || (ok && (opts.Preview != tt.preview || opts.Confirm != tt.conf)) {
+				t.Fatalf("got %+v ok=%v", opts, ok)
+			}
+			if !ok && rec.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d", rec.Code)
+			}
+		})
+	}
+}
+
+func TestMatchParams(t *testing.T) {
+	for _, tt := range []struct {
+		id, match string
+		ok        bool
+	}{{"3", "9", true}, {"3", "x", false}, {"x", "9", false}, {"3", "0", false}} {
+		rctx := chi.NewRouteContext()
+		rctx.URLParams.Add("id", tt.id)
+		rctx.URLParams.Add("matchID", tt.match)
+		req := httptest.NewRequest(http.MethodPost, "/", nil)
+		req = req.WithContext(withRoute(req, rctx))
+		rec := httptest.NewRecorder()
+		_, _, ok := matchParams(rec, req)
+		if ok != tt.ok {
+			t.Fatalf("%s/%s: ok = %v", tt.id, tt.match, ok)
+		}
+	}
+}

@@ -12,10 +12,11 @@ type Player struct {
 }
 
 type Game struct {
-	ID       int          `json:"id"`
-	GameType string       `json:"game_type"`
-	PlayedAt time.Time    `json:"played_at"`
-	Players  []GamePlayer `json:"players"`
+	ID           int          `json:"id"`
+	GameType     string       `json:"game_type"`
+	PlayedAt     time.Time    `json:"played_at"`
+	TournamentID *int         `json:"tournament_id"`
+	Players      []GamePlayer `json:"players"`
 }
 
 type GamePlayer struct {
