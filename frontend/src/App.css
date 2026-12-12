@@ -212,3 +212,34 @@ tr:hover {
     text-align: center;
   }
 }
+
+/* Main navigation: links styled like the existing buttons. */
+.nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+  margin-bottom: 20px;
+}
+
+.nav-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 14px;
+  background: #3498db;
+  color: white;
+  border-radius: 4px;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.nav-link:hover,
+.nav-link-active {
+  background: #2980b9;
+}
+
+.nav-link-active {
+  font-weight: 700;
+}

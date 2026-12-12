@@ -1,30 +1,21 @@
-import { Link, useLocation } from 'react-router-dom'
+import { NavLink } from 'react-router-dom'
 
+// Real links styled as buttons; NavLink sets aria-current="page" on the active one.
 function Navigation() {
-  const location = useLocation()
   const isPublicBuild = import.meta.env.VITE_PUBLIC_ONLY === 'true'
-
-  const isActive = (path) => {
-    if (path === '/' && location.pathname === '/') return true
-    if (path === '/leaderboard' && location.pathname === '/') return true
-    return location.pathname === path
-  }
-
-  const buttonStyle = (path) => ({
-    background: isActive(path) ? '#2980b9' : '#3498db',
-    fontWeight: isActive(path) ? 'bold' : 'normal'
-  })
+  const cls = ({ isActive }) => `nav-link${isActive ? ' nav-link-active' : ''}`
 
   return (
-    <div style={{display: 'flex', gap: '10px', justifyContent: 'center', marginBottom: '20px'}}>
-      <Link to="/"><button style={buttonStyle('/')}>Leaderboard</button></Link>
+    <nav aria-label="Main" className="nav">
+      <NavLink to="/" end className={cls}>Leaderboard</NavLink>
+      <NavLink to="/tournaments" className={cls}>Tournaments</NavLink>
       {!isPublicBuild && (
         <>
-          <Link to="/games"><button style={buttonStyle('/games')}>Games</button></Link>
-          <Link to="/add-player"><button style={buttonStyle('/add-player')}>Players</button></Link>
+          <NavLink to="/games" className={cls}>Games</NavLink>
+          <NavLink to="/add-player" className={cls}>Players</NavLink>
         </>
       )}
-    </div>
+    </nav>
   )
 }
 
