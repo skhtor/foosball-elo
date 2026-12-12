@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import Navigation from '../Navigation'
 import ErrorBanner from '../components/ErrorBanner'
@@ -12,6 +12,7 @@ import Bracket from './Bracket'
 import StandingsTable from './StandingsTable'
 import MatchList from './MatchList'
 import MatchDialog from './MatchDialog'
+import useTournamentEvents from './useTournamentEvents'
 import '../tournaments.css'
 
 // One tournament. Organizers enter results here; with readOnly it is the
@@ -31,6 +32,8 @@ function TournamentPage({ readOnly = false }) {
   const [dialogError, setDialogError] = useState('')
   const [confirm, setConfirm] = useState(null) // { kind, match, winner, scores, undone }
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deleted, setDeleted] = useState(false) // deleted by someone else while open
+  const deletingRef = useRef(false)
   const navigate = useNavigate()
 
   const base = `/tournaments/${tournamentId}`
@@ -48,6 +51,14 @@ function TournamentPage({ readOnly = false }) {
   useEffect(() => {
     load()
   }, [load])
+
+  const live = useTournamentEvents(tournamentId, t?.version ?? null, {
+    onStale: () => load({ keepError: true }),
+    // Our own delete navigates away; don't flash the deleted state first.
+    onDeleted: () => {
+      if (!deletingRef.current) setDeleted(true)
+    },
+  })
 
   const run = async (fn) => {
     setBusy(true)
@@ -147,10 +158,12 @@ function TournamentPage({ readOnly = false }) {
 
   const deleteTournament = () =>
     run(async () => {
+      deletingRef.current = true
       try {
         await del(base)
         navigate('/tournaments')
       } catch (err) {
+        deletingRef.current = false
         setConfirmDelete(false)
         setError(errorMessage(err))
       }
@@ -172,6 +185,18 @@ function TournamentPage({ readOnly = false }) {
   const dismissToast = useCallback(() => setToast(null), [])
 
   // --- render ---
+
+  if (deleted) {
+    return (
+      <div className="app">
+        <Navigation />
+        <main>
+          <h1>This tournament was deleted</h1>
+          <p><Link to="/tournaments" className="back-link">‹ Back to tournaments</Link></p>
+        </main>
+      </div>
+    )
+  }
 
   if (!t) {
     return (
@@ -212,6 +237,11 @@ function TournamentPage({ readOnly = false }) {
           <p className="muted">
             {FORMAT_LABELS[t.format]} · {t.game_type === 'doubles' ? 'Doubles' : 'Singles'} · {stageText(t)}
           </p>
+          {live !== 'off' && (
+            <p className={live === 'live' ? 'status-live' : 'muted'} aria-live="polite">
+              {live === 'live' ? 'Live' : 'Reconnecting...'}
+            </p>
+          )}
         </header>
 
         <ErrorBanner message={error} onDismiss={() => setError('')} />

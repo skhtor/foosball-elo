@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/sassoonkuyumcian/foosball-elo/internal/events"
 	"github.com/sassoonkuyumcian/foosball-elo/internal/models"
 	"github.com/sassoonkuyumcian/foosball-elo/internal/repository"
 )
@@ -53,6 +54,7 @@ func (h *Handler) DeleteTournament(w http.ResponseWriter, r *http.Request) {
 		respondRepoErr(w, err)
 		return
 	}
+	h.publish(events.NameDeleted, id, 0)
 	respondJSON(w, http.StatusOK, map[string]string{"message": "Tournament deleted and ratings recalculated"})
 }
 
@@ -74,6 +76,7 @@ func (h *Handler) setTournamentArchived(w http.ResponseWriter, r *http.Request, 
 		respondRepoErr(w, err)
 		return
 	}
+	h.publishDetail(t)
 	respondJSON(w, http.StatusOK, t)
 }
 
@@ -87,6 +90,7 @@ func (h *Handler) StartKnockout(w http.ResponseWriter, r *http.Request) {
 		respondRepoErr(w, err)
 		return
 	}
+	h.publishDetail(t)
 	respondJSON(w, http.StatusOK, t)
 }
 
@@ -105,6 +109,7 @@ func (h *Handler) RecordResult(w http.ResponseWriter, r *http.Request) {
 		respondRepoErr(w, err)
 		return
 	}
+	h.publishDetail(t)
 	respondJSON(w, http.StatusCreated, t)
 }
 
@@ -127,6 +132,7 @@ func (h *Handler) CorrectResult(w http.ResponseWriter, r *http.Request) {
 		respondRepoErr(w, err)
 		return
 	}
+	h.publishChange(change)
 	respondJSON(w, http.StatusOK, change)
 }
 
@@ -145,6 +151,7 @@ func (h *Handler) UndoResult(w http.ResponseWriter, r *http.Request) {
 		respondRepoErr(w, err)
 		return
 	}
+	h.publishChange(change)
 	respondJSON(w, http.StatusOK, change)
 }
 

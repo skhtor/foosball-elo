@@ -14,6 +14,7 @@ import (
 	"github.com/go-chi/cors"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
+	"github.com/sassoonkuyumcian/foosball-elo/internal/events"
 	"github.com/sassoonkuyumcian/foosball-elo/internal/handlers"
 	appmiddleware "github.com/sassoonkuyumcian/foosball-elo/internal/middleware"
 	"github.com/sassoonkuyumcian/foosball-elo/internal/repository"
@@ -44,7 +45,8 @@ func main() {
 	}
 
 	repo := repository.New(pool)
-	handler := handlers.New(repo)
+	broker := events.NewBroker()
+	handler := handlers.New(repo, broker)
 
 	r := chi.NewRouter()
 	r.Use(middleware.Logger)
@@ -84,6 +86,7 @@ func main() {
 		r.Post("/tournaments", handler.CreateTournament)
 		r.Get("/tournaments/{id}", handler.GetTournament)
 		r.Delete("/tournaments/{id}", handler.DeleteTournament)
+		r.Get("/tournaments/{id}/events", handler.TournamentEvents)
 		r.Post("/tournaments/{id}/knockout", handler.StartKnockout)
 		r.Post("/tournaments/{id}/archive", handler.ArchiveTournament)
 		r.Post("/tournaments/{id}/unarchive", handler.UnarchiveTournament)
@@ -99,6 +102,10 @@ func main() {
 		WriteTimeout: 15 * time.Second,
 		IdleTimeout:  60 * time.Second,
 	}
+
+	// Event streams never end on their own, so Shutdown would wait out its
+	// timeout. Closing the broker ends them.
+	srv.RegisterOnShutdown(broker.Close)
 
 	go func() {
 		log.Printf("Server starting on port %s", port)
