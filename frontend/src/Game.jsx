@@ -1,8 +1,10 @@
 import { useState, useEffect } from 'react'
 import Navigation from './Navigation'
+import ErrorBanner from './components/ErrorBanner'
+import { get, post, put, del, errorMessage } from './api'
 import './App.css'
 
-const API_URL = import.meta.env.DEV ? 'http://localhost:8080/api' : window.location.origin + '/api'
+const PAGE_SIZE = 50
 
 function Game() {
   const [players, setPlayers] = useState([])
@@ -12,6 +14,10 @@ function Game() {
   const [team2Players, setTeam2Players] = useState([])
   const [winner, setWinner] = useState('team1')
   const [editingGame, setEditingGame] = useState(null)
+  const [error, setError] = useState('')
+  const [hasMore, setHasMore] = useState(false)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [filterPlayerId, setFilterPlayerId] = useState('')
   const [searchTerms, setSearchTerms] = useState({
     team1_0: '', team1_1: '', team2_0: '', team2_1: ''
   })
@@ -33,15 +39,50 @@ function Game() {
   }, [])
 
   const fetchPlayers = async () => {
-    const res = await fetch(`${API_URL}/players`)
-    const data = await res.json()
-    setPlayers((data || []).sort((a, b) => a.name.localeCompare(b.name)))
+    try {
+      const data = await get('/players')
+      setPlayers((data || []).sort((a, b) => a.name.localeCompare(b.name)))
+    } catch (err) {
+      setError(errorMessage(err))
+    }
   }
 
-  const fetchGames = async () => {
-    const res = await fetch(`${API_URL}/games`)
-    const data = await res.json()
-    setGames(data || [])
+  // Loads the newest page. Pass a player id to filter; defaults to the current filter.
+  const fetchGames = async (playerId = filterPlayerId) => {
+    try {
+      const data = (await get('/games', { limit: PAGE_SIZE, player_id: playerId })) || []
+      setGames(data)
+      setHasMore(data.length === PAGE_SIZE)
+      setError('')
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  // Loads the next page, starting after the last game shown.
+  const loadMore = async () => {
+    const last = games[games.length - 1]
+    if (!last) return
+    setLoadingMore(true)
+    try {
+      const data = (await get('/games', {
+        limit: PAGE_SIZE,
+        before: last.played_at,
+        before_id: last.id,
+        player_id: filterPlayerId,
+      })) || []
+      setGames(prev => [...prev, ...data])
+      setHasMore(data.length === PAGE_SIZE)
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setLoadingMore(false)
+    }
+  }
+
+  const changeFilter = (playerId) => {
+    setFilterPlayerId(playerId)
+    fetchGames(playerId)
   }
 
   const filterPlayers = (searchTerm, excludeIds = []) => {
@@ -71,17 +112,19 @@ function Game() {
     e.preventDefault()
     if (team1Players.length === 0 || team2Players.length === 0) return
 
-    await fetch(`${API_URL}/games`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+    try {
+      await post('/games', {
         game_type: gameType,
         teams: [
           { player_ids: team1Players.map(Number), score: winner === 'team1' ? 10 : 0 },
           { player_ids: team2Players.map(Number), score: winner === 'team2' ? 10 : 0 }
         ]
       })
-    })
+    } catch (err) {
+      // Keep the form as it is so nothing has to be re-entered.
+      setError(errorMessage(err))
+      return
+    }
 
     setTeam1Players([])
     setTeam2Players([])
@@ -93,9 +136,12 @@ function Game() {
 
   const deleteGame = async (gameId) => {
     if (!confirm('Undo this game? This will revert all rating changes.')) return
-    await fetch(`${API_URL}/games/${gameId}`, {
-      method: 'DELETE'
-    })
+    try {
+      await del(`/games/${gameId}`)
+    } catch (err) {
+      setError(errorMessage(err))
+      return
+    }
     fetchGames()
   }
 
@@ -104,14 +150,15 @@ function Game() {
   }
 
   const updateGame = async (gameId, newWinner) => {
-    await fetch(`${API_URL}/games/${gameId}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+    try {
+      await put(`/games/${gameId}`, {
         team1_score: newWinner === 'team1' ? 10 : 0,
         team2_score: newWinner === 'team2' ? 10 : 0
       })
-    })
+    } catch (err) {
+      setError(errorMessage(err))
+      return
+    }
     setEditingGame(null)
     fetchGames()
   }
@@ -121,6 +168,7 @@ function Game() {
       <h1>⚽ Record Game</h1>
       <Navigation />
       <div className="container">
+        <ErrorBanner message={error} onDismiss={() => setError('')} />
         <div className="section">
           <h2>Record Game</h2>
           <form onSubmit={recordGame}>
@@ -253,6 +301,14 @@ function Game() {
 
         <div className="section">
           <h2>Recent Games</h2>
+          <div style={{marginBottom: '12px'}}>
+            <label htmlFor="game-filter" style={{marginRight: '8px'}}>Show games for</label>
+            <select id="game-filter" value={filterPlayerId} onChange={(e) => changeFilter(e.target.value)}>
+              <option value="">Everyone</option>
+              {players.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </div>
+          {games.length === 0 && !error && <p>No games yet.</p>}
           {games.map(game => {
             const team1Won = game.players.find(p => p.team === 1)?.score > game.players.find(p => p.team === 2)?.score
             return (
@@ -335,6 +391,11 @@ function Game() {
               </div>
             )
           })}
+          {hasMore && (
+            <button onClick={loadMore} disabled={loadingMore} style={{marginTop: '12px'}}>
+              {loadingMore ? 'Loading...' : 'Load more'}
+            </button>
+          )}
         </div>
       </div>
     </div>

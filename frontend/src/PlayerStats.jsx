@@ -12,6 +12,8 @@ import {
 } from 'chart.js'
 import { Line } from 'react-chartjs-2'
 import Navigation from './Navigation'
+import ErrorBanner from './components/ErrorBanner'
+import { get, errorMessage } from './api'
 import './App.css'
 
 ChartJS.register(
@@ -24,7 +26,6 @@ ChartJS.register(
   Legend
 )
 
-const API_URL = import.meta.env.DEV ? 'http://localhost:8080/api' : window.location.origin + '/api'
 
 function PlayerStats() {
   const { playerId } = useParams()
@@ -33,6 +34,7 @@ function PlayerStats() {
   const [headToHead, setHeadToHead] = useState([])
   const [ratingHistory, setRatingHistory] = useState([])
   const [recentGames, setRecentGames] = useState([])
+  const [error, setError] = useState('')
 
   useEffect(() => {
     if (playerId) {
@@ -42,21 +44,22 @@ function PlayerStats() {
 
   const fetchPlayerStats = async () => {
     try {
-      const [playerRes, statsRes, h2hRes, historyRes, recentRes] = await Promise.all([
-        fetch(`${API_URL}/players/${playerId}`),
-        fetch(`${API_URL}/players/${playerId}/stats`),
-        fetch(`${API_URL}/players/${playerId}/head-to-head`),
-        fetch(`${API_URL}/players/${playerId}/rating-history`),
-        fetch(`${API_URL}/players/${playerId}/recent-games`)
+      const [playerData, statsData, h2hData, historyData, recentData] = await Promise.all([
+        get(`/players/${playerId}`),
+        get(`/players/${playerId}/stats`),
+        get(`/players/${playerId}/head-to-head`),
+        get(`/players/${playerId}/rating-history`),
+        get(`/players/${playerId}/recent-games`)
       ])
 
-      setPlayer(await playerRes.json())
-      setStats(await statsRes.json())
-      setHeadToHead(await h2hRes.json())
-      setRatingHistory(await historyRes.json())
-      setRecentGames(await recentRes.json())
-    } catch (error) {
-      console.error('Error fetching player stats:', error)
+      setPlayer(playerData)
+      setStats(statsData)
+      setHeadToHead(h2hData || [])
+      setRatingHistory(historyData || [])
+      setRecentGames(recentData || [])
+      setError('')
+    } catch (err) {
+      setError(errorMessage(err))
     }
   }
 
@@ -68,7 +71,11 @@ function PlayerStats() {
     return 'No active streak'
   }
 
-  if (!player || !stats) return <div>Loading...</div>
+  if (!player || !stats) {
+    return error
+      ? <div className="app"><ErrorBanner message={error} onRetry={fetchPlayerStats} /></div>
+      : <div>Loading...</div>
+  }
 
   return (
     <div className="app">

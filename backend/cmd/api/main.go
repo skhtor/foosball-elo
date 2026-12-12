@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
 	"github.com/sassoonkuyumcian/foosball-elo/internal/handlers"
+	appmiddleware "github.com/sassoonkuyumcian/foosball-elo/internal/middleware"
 	"github.com/sassoonkuyumcian/foosball-elo/internal/repository"
 )
 
@@ -23,6 +24,14 @@ func main() {
 
 	dbURL := getEnv("DATABASE_URL", "postgres://foosball:foosball@localhost:5432/foosball?sslmode=disable")
 	port := getEnv("PORT", "8080")
+
+	// Writes (POST, PUT, DELETE) need a shared token. Failing closed means a
+	// deploy without WRITE_TOKEN refuses to start instead of leaving writes open.
+	writeToken := os.Getenv("WRITE_TOKEN")
+	insecureWrites := os.Getenv("ALLOW_INSECURE_WRITES") == "true"
+	if writeToken == "" && !insecureWrites {
+		log.Fatal("WRITE_TOKEN is not set. Set it, or set ALLOW_INSECURE_WRITES=true for local development only.")
+	}
 
 	pool, err := pgxpool.New(context.Background(), dbURL)
 	if err != nil {
@@ -49,6 +58,11 @@ func main() {
 	}))
 
 	r.Route("/api", func(r chi.Router) {
+		if writeToken != "" {
+			r.Use(appmiddleware.RequireWriteToken(writeToken))
+		} else {
+			log.Println("WARNING: ALLOW_INSECURE_WRITES=true, anyone who can reach this server can change data")
+		}
 		r.Get("/health", handler.Health)
 		r.Get("/players", handler.ListPlayers)
 		r.Post("/players", handler.CreatePlayer)
@@ -58,6 +72,8 @@ func main() {
 		r.Get("/players/{id}/rating-history", handler.GetPlayerRatingHistory)
 		r.Get("/players/{id}/recent-games", handler.GetPlayerRecentGames)
 		r.Put("/players/{id}", handler.UpdatePlayer)
+		r.Post("/players/{id}/archive", handler.ArchivePlayer)
+		r.Post("/players/{id}/unarchive", handler.UnarchivePlayer)
 		r.Delete("/players/{id}", handler.DeletePlayer)
 		r.Get("/games", handler.ListGames)
 		r.Post("/games", handler.CreateGame)

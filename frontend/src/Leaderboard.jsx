@@ -1,12 +1,13 @@
 import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import Navigation from './Navigation'
+import ErrorBanner from './components/ErrorBanner'
+import { get, errorMessage } from './api'
 import './App.css'
-
-const API_URL = import.meta.env.DEV ? 'http://localhost:8080/api' : window.location.origin + '/api'
 
 function Leaderboard() {
   const [leaderboard, setLeaderboard] = useState([])
+  const [error, setError] = useState('')
 
   useEffect(() => {
     fetchLeaderboard()
@@ -15,9 +16,13 @@ function Leaderboard() {
   }, [])
 
   const fetchLeaderboard = async () => {
-    const res = await fetch(`${API_URL}/leaderboard`)
-    const data = await res.json()
-    setLeaderboard(data || [])
+    try {
+      const data = await get('/leaderboard')
+      setLeaderboard(data || [])
+      setError('')
+    } catch (err) {
+      setError(errorMessage(err))
+    }
   }
 
   return (
@@ -25,6 +30,7 @@ function Leaderboard() {
       <h1>⚽ Foosball Leaderboard</h1>
       <Navigation />
       <div className="container">
+        <ErrorBanner message={error} onRetry={fetchLeaderboard} />
         <div className="section">
           <table>
             <thead>
