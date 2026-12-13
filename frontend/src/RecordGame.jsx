@@ -1,36 +1,78 @@
-import { useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import PlayerPicker from './components/PlayerPicker'
-import { post, errorMessage } from './api'
+import ScoreField from './components/ScoreField'
+import Toast from './components/Toast'
+import { post, del, errorMessage } from './api'
+import { parseRequiredScores, scorePreview } from './tournaments/scores'
 
 const EMPTY_TEAMS = { team1: [null, null], team2: [null, null] }
 
 function RecordGame({ players, onError, onRecorded }) {
+  const id = useId()
+  const formRef = useRef(null)
+  const scoreRefs = { a: useRef(null), b: useRef(null) }
   const [gameType, setGameType] = useState('singles')
   const [teams, setTeams] = useState(EMPTY_TEAMS)
-  const [winner, setWinner] = useState('team1')
+  const [scores, setScores] = useState({ a: '', b: '' })
+  const [problem, setProblem] = useState({ message: '', scoreInvalid: false })
   const [saving, setSaving] = useState(false)
+  const [toast, setToast] = useState(null)
 
   const perTeam = gameType === 'doubles' ? 2 : 1
   const chosen = (team) => teams[team].slice(0, perTeam).filter(Boolean)
   const allChosen = [...chosen('team1'), ...chosen('team2')]
   const ready = chosen('team1').length === perTeam && chosen('team2').length === perTeam
-  const nameOf = (id) => players.find(p => p.id === id)?.name
-  const teamLabel = (team) => chosen(team).map(nameOf).join(' + ') || (team === 'team1' ? 'Team 1' : 'Team 2')
+  const nameOf = (pid) => players.find(p => p.id === pid)?.name
+  const names = (team) => chosen(team).map(nameOf).join(' + ')
+  const teamLabel = (team) => (chosen(team).length === perTeam ? names(team) : team === 'team1' ? 'Team 1' : 'Team 2')
+  const errorId = `${id}-error`
 
-  const setPlayer = (team, slot, id) => {
-    setTeams(t => ({ ...t, [team]: t[team].map((v, i) => (i === slot ? id : v)) }))
+  const setPlayer = (team, slot, pid) => {
+    setTeams(t => ({ ...t, [team]: t[team].map((v, i) => (i === slot ? pid : v)) }))
+  }
+
+  const setScore = (key) => (value) => setScores(s => ({ ...s, [key]: value }))
+
+  const focusFirstEmptyPicker = () => {
+    const inputs = formRef.current?.querySelectorAll('.team-pickers input[role="combobox"]') || []
+    for (const input of inputs) {
+      if (!input.value) {
+        input.focus()
+        return
+      }
+    }
+    inputs[0]?.focus()
   }
 
   const recordGame = async (e) => {
     e.preventDefault()
-    if (!ready) return
+    if (saving) return
+    if (!ready) {
+      setProblem({ message: 'Choose all players.', scoreInvalid: false })
+      focusFirstEmptyPicker()
+      return
+    }
+    const parsed = parseRequiredScores(scores.a, scores.b)
+    if (parsed.error) {
+      setProblem({ message: parsed.error, scoreInvalid: true })
+      scoreRefs[parsed.field].current?.focus()
+      return
+    }
+    setProblem({ message: '', scoreInvalid: false })
+
+    const team1 = chosen('team1')
+    const team2 = chosen('team2')
+    const label1 = names('team1')
+    const label2 = names('team2')
+    const { score_a, score_b } = parsed.scores
     setSaving(true)
+    let created
     try {
-      await post('/games', {
+      created = await post('/games', {
         game_type: gameType,
         teams: [
-          { player_ids: chosen('team1'), score: winner === 'team1' ? 10 : 0 },
-          { player_ids: chosen('team2'), score: winner === 'team2' ? 10 : 0 },
+          { player_ids: team1, score: score_a },
+          { player_ids: team2, score: score_b },
         ],
       })
     } catch (err) {
@@ -42,15 +84,35 @@ function RecordGame({ players, onError, onRecorded }) {
     }
 
     setTeams(EMPTY_TEAMS)
-    setWinner('team1')
+    setScores({ a: '', b: '' })
     onError('')
     onRecorded()
+    const aWon = score_a > score_b
+    setToast({
+      gameId: created?.id,
+      message: `${aWon ? label1 : label2} beat ${aWon ? label2 : label1}, ${Math.max(score_a, score_b)}–${Math.min(score_a, score_b)}.`,
+    })
   }
+
+  const undoRecorded = async () => {
+    const { gameId } = toast
+    setToast(null)
+    try {
+      await del(`/games/${gameId}`)
+    } catch (err) {
+      onError(errorMessage(err))
+      return
+    }
+    onRecorded()
+  }
+
+  const preview = ready ? scorePreview(names('team1'), names('team2'), scores.a, scores.b) : ''
+  const shown = problem.message
 
   return (
     <section className="section" aria-labelledby="record-title">
       <h2 id="record-title">Record a game</h2>
-      <form onSubmit={recordGame} className="page">
+      <form ref={formRef} onSubmit={recordGame} className="page" noValidate>
         <fieldset>
           <legend>Game type</legend>
           <div className="choices-inline">
@@ -74,32 +136,39 @@ function RecordGame({ players, onError, onRecorded }) {
                   context={`Team ${t + 1}`}
                   players={players}
                   value={teams[team][slot]}
-                  exclude={allChosen.filter(id => id !== teams[team][slot])}
-                  onChange={(id) => setPlayer(team, slot, id)}
+                  exclude={allChosen.filter(pid => pid !== teams[team][slot])}
+                  onChange={(pid) => setPlayer(team, slot, pid)}
                 />
               ))}
+              <ScoreField
+                id={`${id}-${team}-score`}
+                label={`${teamLabel(team)} score`}
+                value={t === 0 ? scores.a : scores.b}
+                onChange={setScore(t === 0 ? 'a' : 'b')}
+                inputRef={scoreRefs[t === 0 ? 'a' : 'b']}
+                describedBy={shown ? errorId : undefined}
+                invalid={problem.scoreInvalid}
+              />
             </fieldset>
           ))}
         </div>
 
-        <fieldset>
-          <legend>Winner</legend>
-          <div className="choices-inline">
-            {['team1', 'team2'].map(team => (
-              <label key={team} className="choice">
-                <input type="radio" name="winner" value={team} checked={winner === team} onChange={() => setWinner(team)} />
-                {teamLabel(team)}
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        <p className="score-preview" aria-live="polite">{preview}</p>
+        {shown && <p id={errorId} role="alert" className="form-error">{shown}</p>}
 
         <div>
-          <button type="submit" className="btn btn-primary" disabled={!ready || saving}>
+          <button type="submit" className="btn btn-primary" disabled={saving}>
             {saving ? 'Saving...' : 'Record game'}
           </button>
         </div>
       </form>
+      {toast && (
+        <Toast
+          message={toast.message}
+          actions={[{ label: 'Undo', onClick: undoRecorded }]}
+          onDismiss={() => setToast(null)}
+        />
+      )}
     </section>
   )
 }
