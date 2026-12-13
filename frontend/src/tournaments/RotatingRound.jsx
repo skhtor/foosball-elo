@@ -1,6 +1,5 @@
 import { useId, useState } from 'react'
 import { playerNamesById, teamName } from './format'
-import { parseRequiredScores } from './scores'
 
 // The current rotating partners round: one card per table with both scores
 // entered right there, because points are goals scored. Finishing the last
@@ -58,58 +57,62 @@ function PlayedGame({ match, onSelect }) {
   )
 }
 
+// Goals are counted on this phone with +1 / −1, then Submit saves the score.
+// Submit stays disabled while the score is level: games can't be drawn.
 function GameCard({ match, readOnly, busy, onSave }) {
   const id = useId()
-  const [a, setA] = useState('')
-  const [b, setB] = useState('')
+  const [a, setA] = useState(0)
+  const [b, setB] = useState(0)
   const [error, setError] = useState('')
   const titleId = `${id}-title`
+  const nameA = teamName(match.team_a)
+  const nameB = teamName(match.team_b)
 
-  const submit = async (e) => {
-    e.preventDefault()
-    const { scores, error: problem } = parseRequiredScores(a, b)
-    if (problem) return setError(problem)
+  const submit = async () => {
     setError('')
-    const failed = await onSave(match, scores)
+    const failed = await onSave(match, { score_a: a, score_b: b })
     if (failed) setError(failed)
   }
 
-  const teams = (
-    <p className="rotating-teams">
-      <span>{teamName(match.team_a)}</span>
-      <span className="vs">vs</span>
-      <span>{teamName(match.team_b)}</span>
-    </p>
+  const side = (name, score, set) => (
+    <div className="tally-side">
+      <span className="tally-name">{name}</span>
+      <span className="tally-score" aria-live="polite" aria-label={`${name} ${score}`}>{score}</span>
+      {!readOnly && (
+        <div className="tally-buttons">
+          <button type="button" className="btn btn-secondary btn-tally" aria-label={`${name} minus 1`} disabled={score === 0} onClick={() => set(score - 1)}>
+            −1
+          </button>
+          <button type="button" className="btn btn-primary btn-tally" aria-label={`${name} plus 1`} onClick={() => set(score + 1)}>
+            +1
+          </button>
+        </div>
+      )}
+    </div>
   )
 
-  if (readOnly) {
-    return (
-      <div className="rotating-game" aria-labelledby={titleId}>
-        <h3 id={titleId} className="muted rotating-table">Table {match.court + 1}</h3>
-        {teams}
-      </div>
-    )
-  }
-
   return (
-    <form className="rotating-game" onSubmit={submit} aria-labelledby={titleId} noValidate>
+    <div className="rotating-game" role="group" aria-labelledby={titleId}>
       <h3 id={titleId} className="muted rotating-table">Table {match.court + 1}</h3>
-      {teams}
-      <div className="score-fields">
-        <div className="field">
-          <label htmlFor={`${id}-a`}>{teamName(match.team_a)} score</label>
-          <input id={`${id}-a`} type="number" inputMode="numeric" min="0" value={a} onChange={(e) => setA(e.target.value)} />
-        </div>
-        <div className="field">
-          <label htmlFor={`${id}-b`}>{teamName(match.team_b)} score</label>
-          <input id={`${id}-b`} type="number" inputMode="numeric" min="0" value={b} onChange={(e) => setB(e.target.value)} />
-        </div>
-      </div>
-      {error && <p role="alert" className="form-error">{error}</p>}
-      <button type="submit" className="btn btn-primary btn-wide" disabled={busy}>
-        Save table {match.court + 1}
-      </button>
-    </form>
+      <p className="rotating-teams">
+        <span>{nameA}</span>
+        <span className="vs">vs</span>
+        <span>{nameB}</span>
+      </p>
+      {!readOnly && (
+        <>
+          <div className="tally">
+            {side(nameA, a, setA)}
+            {side(nameB, b, setB)}
+          </div>
+          {error && <p role="alert" className="form-error">{error}</p>}
+          <button type="button" className="btn btn-primary btn-wide" disabled={busy || a === b} onClick={submit}>
+            Submit
+          </button>
+          {a === b && <p className="muted">{a === 0 ? 'Tap +1 for each goal.' : "Scores can't be tied; play on."}</p>}
+        </>
+      )}
+    </div>
   )
 }
 

@@ -102,7 +102,12 @@ describe('scores', () => {
 })
 
 describe('current round', () => {
-  it('shows the tables and who sits out, and saves both scores', async () => {
+  const card = async () => (await screen.findByRole('heading', { name: 'Round 1 of 3' })).closest('section')
+  const tapTimes = async (c, name, n) => {
+    for (let i = 0; i < n; i++) await userEvent.click(within(c).getByRole('button', { name }))
+  }
+
+  it('shows the tables and who sits out, counts goals and submits', async () => {
     on('GET', '/tournaments/7', [200, rot()])
     const round2 = rot({
       rotating_matches: [game(1, 1, 0, [0, 3], [1, 2], [10, 7]), game(2, 2, 0, [0, 4], [3, 1])],
@@ -112,55 +117,64 @@ describe('current round', () => {
     on('POST', '/tournaments/7/rotating/1/result', [201, round2])
     renderPage()
 
-    const card = (await screen.findByRole('heading', { name: 'Round 1 of 3' })).closest('section')
-    expect(within(card).getByText('Ann + Dee')).toBeTruthy()
-    expect(within(card).getByText('Ben + Cy')).toBeTruthy()
-    expect(within(card).getByText('Eve sits out this round.')).toBeTruthy()
+    const c = await card()
+    expect(within(c).getAllByText('Ann + Dee').length).toBeGreaterThan(0)
+    expect(within(c).getAllByText('Ben + Cy').length).toBeGreaterThan(0)
+    expect(within(c).getByText('Eve sits out this round.')).toBeTruthy()
     expect(screen.getByText(/Rotating partners · Doubles · Round 1 of 3/)).toBeTruthy()
+    // No score boxes: goals are counted with the buttons.
+    expect(within(c).queryByRole('spinbutton')).toBeNull()
+    expect(within(c).getByRole('button', { name: 'Submit' }).disabled).toBe(true)
+    expect(within(c).getByText('Tap +1 for each goal.')).toBeTruthy()
 
-    await userEvent.type(within(card).getByLabelText('Ann + Dee score'), '10')
-    await userEvent.type(within(card).getByLabelText('Ben + Cy score'), '7')
-    await userEvent.click(within(card).getByRole('button', { name: 'Save table 1' }))
+    await tapTimes(c, 'Ann + Dee plus 1', 10)
+    await tapTimes(c, 'Ben + Cy plus 1', 8)
+    await userEvent.click(within(c).getByRole('button', { name: 'Ben + Cy minus 1' }))
+    expect(within(c).getByLabelText('Ann + Dee 10')).toBeTruthy()
+    expect(within(c).getByLabelText('Ben + Cy 7')).toBeTruthy()
+    // Counting happens on this phone; nothing is sent until Submit.
+    expect(fetchMock.mock.calls.filter(([, init = {}]) => init.method === 'POST')).toHaveLength(0)
 
+    await userEvent.click(within(c).getByRole('button', { name: 'Submit' }))
     const post = calls('POST', '/rotating/1/result')[0]
     expect(JSON.parse(post[1].body)).toEqual({ score_a: 10, score_b: 7 })
     expect(post[1].headers.Authorization).toBe('Bearer tok')
     expect((await screen.findByRole('status')).textContent).toContain('Saved: Ann + Dee 10–7 Ben + Cy.')
     // The next round shows straight away, from the response.
     expect(await screen.findByRole('heading', { name: 'Round 2 of 3' })).toBeTruthy()
-    expect(screen.getByText('Ann + Eve')).toBeTruthy()
+    expect(screen.getAllByText('Ann + Eve').length).toBeGreaterThan(0)
   })
 
-  it('checks scores before calling the server', async () => {
+  it("won't go below 0 or submit a level score", async () => {
     on('GET', '/tournaments/7', [200, rot()])
     renderPage()
-    const card = (await screen.findByRole('heading', { name: 'Round 1 of 3' })).closest('section')
-    await userEvent.type(within(card).getByLabelText('Ann + Dee score'), '10')
-    await userEvent.click(within(card).getByRole('button', { name: 'Save table 1' }))
-    expect(within(card).getByRole('alert').textContent).toBe('Enter both scores.')
-    await userEvent.type(within(card).getByLabelText('Ben + Cy score'), '10')
-    await userEvent.click(within(card).getByRole('button', { name: 'Save table 1' }))
-    expect(within(card).getByRole('alert').textContent).toMatch(/tied/)
-    expect(calls('POST', '/result')).toHaveLength(0)
+    const c = await card()
+    expect(within(c).getByRole('button', { name: 'Ann + Dee minus 1' }).disabled).toBe(true)
+    await tapTimes(c, 'Ann + Dee plus 1', 5)
+    await tapTimes(c, 'Ben + Cy plus 1', 5)
+    expect(within(c).getByRole('button', { name: 'Submit' }).disabled).toBe(true)
+    expect(within(c).getByText("Scores can't be tied; play on.")).toBeTruthy()
+    await userEvent.click(within(c).getByRole('button', { name: 'Ben + Cy plus 1' }))
+    expect(within(c).getByRole('button', { name: 'Submit' }).disabled).toBe(false)
   })
 
-  it('shows a server error on the table that failed', async () => {
+  it('shows a server error on the table that failed and keeps the count', async () => {
     on('GET', '/tournaments/7', [200, rot()])
     on('POST', '/tournaments/7/rotating/1/result', [409, { error: 'this game already has a result; correct it instead' }])
     renderPage()
-    const card = (await screen.findByRole('heading', { name: 'Round 1 of 3' })).closest('section')
-    await userEvent.type(within(card).getByLabelText('Ann + Dee score'), '10')
-    await userEvent.type(within(card).getByLabelText('Ben + Cy score'), '4')
-    await userEvent.click(within(card).getByRole('button', { name: 'Save table 1' }))
-    expect((await within(card).findByRole('alert')).textContent).toContain('already has a result')
+    const c = await card()
+    await tapTimes(c, 'Ann + Dee plus 1', 3)
+    await userEvent.click(within(c).getByRole('button', { name: 'Submit' }))
+    expect((await within(c).findByRole('alert')).textContent).toContain('already has a result')
+    expect(within(c).getByLabelText('Ann + Dee 3')).toBeTruthy()
     expect(screen.queryByRole('status')).toBeNull()
   })
 
-  it('has no score forms on the spectator view', async () => {
+  it('has no buttons on the spectator view', async () => {
     on('GET', '/tournaments/7', [200, rot()])
     renderPage(true)
-    const card = (await screen.findByRole('heading', { name: 'Round 1 of 3' })).closest('section')
-    expect(within(card).queryByRole('button', { name: /Save table/ })).toBeNull()
+    const c = await card()
+    expect(within(c).queryByRole('button')).toBeNull()
     expect(screen.queryByRole('heading', { name: 'Manage tournament' })).toBeNull()
   })
 })
