@@ -615,6 +615,37 @@ tbody th {
   font-weight: 600;
 }
 
+/* ---------- score entry ---------- */
+
+.score-form {
+  display: grid;
+  gap: calc(var(--step) * 3);
+}
+
+/* Two columns at every width, so entry looks the same on a phone and a desktop. */
+.score-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: calc(var(--step) * 3);
+}
+
+.score-preview {
+  min-height: 1.5em;
+  font-weight: 600;
+  color: var(--felt-dark);
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: calc(var(--step) * 2);
+}
+
+.form-actions-start {
+  margin-right: auto;
+}
+
 /* ---------- banners, dialogs, toasts ---------- */
 
 .banner {
