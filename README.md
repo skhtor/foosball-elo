@@ -101,7 +101,8 @@ towards ratings.
 - Setup suggests the fairest number of rounds: the shortest count where everyone sits out equally
   (players ÷ gcd(players, players mod 4): 9 players → 9 rounds, 10 → 5, 6 → 3). If that is over 15,
   it picks the most even count from 8 to 15. With no sit-outs (4, 8, 12... players) it suggests
-  players − 1 rounds, at most 8.
+  players − 1 rounds, at most 8. It also shows the number of games (tables × rounds, plus
+  final size ÷ 2 − 1 for a final) and how many each player gets.
 - An optional final for the top 4, 8 or 16 (`advance_count`) pairs the qualifiers in blocks of 4
   the same way, and each block's two teams meet in the first knockout round.
 

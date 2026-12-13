@@ -82,3 +82,27 @@ export function sitOutNote(players, rounds) {
   else fair = ` ${best} rounds is as even as it gets.`
   return `Uneven: ${who} once more than the rest.${fair}`
 }
+
+// Knockout games in a final for the top n: teams of two, so n / 2 teams and
+// one game fewer than that (top 4: 1, top 8: 3, top 16: 7).
+export const finalGames = (finalSize) => (finalSize >= 4 ? finalSize / 2 - 1 : 0)
+
+// A sentence about how many games will be played, or '' before the setup is
+// valid. Rounds: tables per round × rounds. Per player: rounds minus their
+// sit-outs, which differs by one when sit-outs are uneven.
+export function gamesNote(players, rounds, finalSize = 0) {
+  if (players < 4 || !Number.isInteger(rounds) || rounds < 1) return ''
+  const tables = Math.floor(players / 4)
+  const roundGames = tables * rounds
+  const finals = finalGames(finalSize)
+  const { base, extra } = sitOutPlan(players, rounds)
+  const most = rounds - base
+  const each = extra === 0 ? `${most}` : `${most - 1} or ${most}`
+  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
+  const total = roundGames + finals
+  const breakdown =
+    tables === 1 ? `${plural(rounds, 'round')} of 1 game` : `${plural(tables, 'table')} × ${plural(rounds, 'round')}`
+  const final = finals ? `, plus ${plural(finals, 'game')} in the final` : ''
+  const when = finals ? ' before the final' : ''
+  return `${plural(total, 'game')}: ${breakdown}${final}. Everyone plays ${each}${when}.`
+}

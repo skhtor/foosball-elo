@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fairCycle, fairRoundOptions, sitOutNote, sitOutPlan, suggestedRounds } from './rounds'
+import { fairCycle, fairRoundOptions, finalGames, gamesNote, sitOutNote, sitOutPlan, suggestedRounds } from './rounds'
 
 // Simulates the server's draw (fewest sit-outs first) to check the maths.
 function simulate(players, rounds) {
@@ -60,5 +60,35 @@ describe('fair rounds', () => {
     expect(sitOutNote(17, 4)).toMatch(/15 rounds is as even as it gets/)
     expect(sitOutNote(8, 5)).toBe('Nobody sits out.')
     expect(sitOutNote(3, 5)).toBe('')
+  })
+})
+
+describe('games count', () => {
+  it('counts round games, final games and games per player', () => {
+    expect(gamesNote(9, 9)).toBe('18 games: 2 tables × 9 rounds. Everyone plays 8.')
+    expect(gamesNote(9, 8)).toBe('16 games: 2 tables × 8 rounds. Everyone plays 7 or 8.')
+    expect(gamesNote(5, 5)).toBe('5 games: 5 rounds of 1 game. Everyone plays 4.')
+    expect(gamesNote(4, 1)).toBe('1 game: 1 round of 1 game. Everyone plays 1.')
+    expect(gamesNote(8, 7, 4)).toBe('15 games: 2 tables × 7 rounds, plus 1 game in the final. Everyone plays 7 before the final.')
+    expect(gamesNote(16, 8, 16)).toBe('39 games: 4 tables × 8 rounds, plus 7 games in the final. Everyone plays 8 before the final.')
+    expect(gamesNote(3, 5)).toBe('')
+    expect(gamesNote(8, 0)).toBe('')
+  })
+
+  it('has one game fewer than teams in the final', () => {
+    expect([0, 4, 8, 16].map(finalGames)).toEqual([0, 1, 3, 7])
+  })
+
+  it('matches a simulation of who plays', () => {
+    for (let n = 4; n <= 30; n++) {
+      for (let r = 1; r <= 15; r++) {
+        const played = simulate(n, r).map((sat) => r - sat)
+        const lo = Math.min(...played)
+        const hi = Math.max(...played)
+        const each = lo === hi ? `${hi}` : `${lo} or ${hi}`
+        expect(gamesNote(n, r)).toBe(gamesNote(n, r).replace(/Everyone plays .*$/, `Everyone plays ${each}.`))
+        expect(played.reduce((a, b) => a + b, 0)).toBe(Math.floor(n / 4) * r * 4)
+      }
+    }
   })
 })
