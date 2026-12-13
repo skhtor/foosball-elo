@@ -503,6 +503,34 @@ button.match-list-item {
   max-width: 120px;
 }
 
+/* Saved table: one line, text plus a check mark. */
+.rotating-saved {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--step) * 2) calc(var(--step) * 3);
+}
+
+.rotating-saved-text {
+  flex: 1 1 12em;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.rotating-saved-status {
+  color: var(--felt);
+  font-weight: 600;
+}
+
+.next-up-form {
+  margin-block: calc(var(--step) * 3);
+}
+
+.also-ready .disclosure {
+  margin-top: calc(var(--step) * 2);
+}
+
 /* ---------- small screens ---------- */
 
 @media (max-width: 599px) {

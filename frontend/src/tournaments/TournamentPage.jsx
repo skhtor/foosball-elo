@@ -4,6 +4,7 @@ import Navigation from '../Navigation'
 import ErrorBanner from '../components/ErrorBanner'
 import Toast from '../components/Toast'
 import ConfirmDialog from '../components/ConfirmDialog'
+import ResultDialog from '../components/ResultDialog'
 import { ApiError, del, errorMessage, get, post, put } from '../api'
 import { FORMAT_LABELS, isRotating, matchById, namesById, rotatingMatchById, stageText, teamName } from './format'
 import NextUp from './NextUp'
@@ -11,10 +12,8 @@ import KnockoutCut from './KnockoutCut'
 import Bracket from './Bracket'
 import StandingsTable from './StandingsTable'
 import MatchList from './MatchList'
-import MatchDialog from './MatchDialog'
 import RotatingRound from './RotatingRound'
 import RotatingRounds from './RotatingRounds'
-import RotatingMatchDialog from './RotatingMatchDialog'
 import PlayerStandingsTable from './PlayerStandingsTable'
 import FinalCut from './FinalCut'
 import RoundsControl from './RoundsControl'
@@ -24,13 +23,13 @@ import '../tournaments.css'
 // One tournament. Organizers enter results here; with readOnly it is the
 // spectator view.
 //
-//   tap "Ann won" -> POST result -> toast (Undo / Add score)
-//   open a match  -> MatchDialog -> PUT result --409 undone--> ConfirmDialog -> PUT ?confirm=true
+//   enter both scores in "Next up" -> POST result (winner = higher score) -> toast (Undo)
+//   open a match  -> ResultDialog -> PUT result --409 undone--> ConfirmDialog -> PUT ?confirm=true
 //                                -> Undo      --409 undone--> ConfirmDialog -> DELETE ?confirm=true
 //
 // Rotating partners: the current round's tables take both scores inline
 // (POST rotating result; finishing a round draws the next one). Played games
-// open RotatingMatchDialog to correct or undo; an undo that removes a later
+// open ResultDialog to correct or undo; an undo that removes a later
 // round's draw needs the same confirm step.
 function TournamentPage({ readOnly = false }) {
   const { tournamentId } = useParams()
@@ -39,7 +38,7 @@ function TournamentPage({ readOnly = false }) {
   const [busy, setBusy] = useState(false)
   const [tab, setTab] = useState(null)
   const [toast, setToast] = useState(null) // { matchId, message, rotating }
-  const [dialog, setDialog] = useState(null) // { matchId, focusScore, rotating }
+  const [dialog, setDialog] = useState(null) // { matchId, rotating }
   const [dialogError, setDialogError] = useState('')
   const [confirm, setConfirm] = useState(null) // { kind, match, winner, scores, undone }
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -82,24 +81,29 @@ function TournamentPage({ readOnly = false }) {
 
   // --- actions ---
 
-  const record = (matchId, winnerId) =>
+  // Returns an error message for the Next up form, or '' on success.
+  const record = (match, scores) =>
     run(async () => {
+      const winnerId = winnerOf(match, scores)
       try {
-        const next = await post(`${base}/matches/${matchId}/result`, { winner_entrant_id: winnerId })
+        const next = await post(`${base}/matches/${match.id}/result`, { winner_entrant_id: winnerId, ...scores })
         setT(next)
         setError('')
-        setToast({ matchId, message: `${namesById(next)[winnerId]} won.` })
+        setToast({ matchId: match.id, message: savedMessage(namesById(next), match, winnerId, scores) })
+        return ''
       } catch (err) {
-        setError(errorMessage(err))
         load({ keepError: true })
+        return errorMessage(err)
       }
     })
 
   const recordFromDialog = (match, winnerId, scores) =>
     run(async () => {
       try {
-        setT(await post(`${base}/matches/${match.id}/result`, { winner_entrant_id: winnerId, ...scores }))
+        const next = await post(`${base}/matches/${match.id}/result`, { winner_entrant_id: winnerId, ...scores })
+        setT(next)
         setDialog(null)
+        setToast({ matchId: match.id, message: savedMessage(namesById(next), match, winnerId, scores) })
       } catch (err) {
         setDialogError(errorMessage(err))
       }
@@ -150,10 +154,15 @@ function TournamentPage({ readOnly = false }) {
       try {
         setT(await post(`${base}/rotating/${match.id}/result`, scores))
         setError('')
+        const aWon = scores.score_a > scores.score_b
         setToast({
           matchId: match.id,
           rotating: true,
-          message: `Saved: ${teamName(match.team_a)} ${scores.score_a}–${scores.score_b} ${teamName(match.team_b)}.`,
+          message: beatMessage(
+            teamName(aWon ? match.team_a : match.team_b),
+            teamName(aWon ? match.team_b : match.team_a),
+            scores,
+          ),
         })
         return ''
       } catch (err) {
@@ -239,10 +248,11 @@ function TournamentPage({ readOnly = false }) {
       }
     })
 
-  const saveFromDialog = (match, winnerId, scores) => {
+  const saveFromDialog = (match, scores) => {
     setDialogError('')
-    if (match.winner) correct(match, winnerId, scores)
-    else recordFromDialog(match, winnerId, scores)
+    const winnerId = winnerOf(match, scores)
+    if (match.winner) return correct(match, winnerId, scores)
+    return recordFromDialog(match, winnerId, scores)
   }
 
   const saveRotatingFromDialog = async (match, scores) => {
@@ -257,7 +267,7 @@ function TournamentPage({ readOnly = false }) {
     // An old "Undo" must not stay around while another result is being changed.
     setToast(null)
     setDialogError('')
-    setDialog({ matchId: id, focusScore: false })
+    setDialog({ matchId: id })
   }
 
   const openRotating = readOnly ? null : (id) => {
@@ -463,34 +473,37 @@ function TournamentPage({ readOnly = false }) {
           onDismiss={dismissToast}
           actions={[
             { label: 'Undo', onClick: () => { const m = matchById(t, toast.matchId); setToast(null); if (m) undo(m) } },
-            { label: 'Add score', onClick: () => { setToast(null); setDialogError(''); setDialog({ matchId: toast.matchId, focusScore: true }) } },
           ]}
         />
       )}
 
       {dialogMatch && !confirm && (
-        <MatchDialog
+        <ResultDialog
           key={dialogMatch.id}
-          tournament={t}
-          match={dialogMatch}
-          focusScore={dialog.focusScore}
+          title={dialogMatch.label}
+          sides={[{ label: names[dialogMatch.entrant_a] }, { label: names[dialogMatch.entrant_b] }]}
+          initial={dialogMatch.score_recorded ? [dialogMatch.score_a, dialogMatch.score_b] : ['', '']}
+          played={Boolean(dialogMatch.winner)}
           busy={busy}
           error={dialogError}
           onClose={() => setDialog(null)}
-          onSave={saveFromDialog}
-          onUndo={(m) => undo(m)}
+          onSave={(scores) => saveFromDialog(dialogMatch, scores)}
+          onUndo={() => undo(dialogMatch)}
         />
       )}
 
       {dialogRotating && !confirm && (
-        <RotatingMatchDialog
+        <ResultDialog
           key={dialogRotating.id}
-          match={dialogRotating}
+          title={dialogRotating.label}
+          sides={[{ label: teamName(dialogRotating.team_a) }, { label: teamName(dialogRotating.team_b) }]}
+          initial={dialogRotating.game_id ? [dialogRotating.score_a, dialogRotating.score_b] : ['', '']}
+          played={Boolean(dialogRotating.game_id)}
           busy={busy}
           error={dialogError}
           onClose={() => setDialog(null)}
-          onSave={saveRotatingFromDialog}
-          onUndo={(m) => undoRotating(m)}
+          onSave={(scores) => saveRotatingFromDialog(dialogRotating, scores)}
+          onUndo={() => undoRotating(dialogRotating)}
         />
       )}
 
@@ -554,6 +567,22 @@ function TournamentPage({ readOnly = false }) {
       )}
     </div>
   )
+}
+
+// The higher score wins.
+function winnerOf(match, scores) {
+  return scores.score_a > scores.score_b ? match.entrant_a : match.entrant_b
+}
+
+function beatMessage(winnerName, loserName, scores) {
+  const high = Math.max(scores.score_a, scores.score_b)
+  const low = Math.min(scores.score_a, scores.score_b)
+  return `${winnerName} beat ${loserName}, ${high}–${low}.`
+}
+
+function savedMessage(names, match, winnerId, scores) {
+  const loserId = winnerId === match.entrant_a ? match.entrant_b : match.entrant_a
+  return beatMessage(names[winnerId], names[loserId], scores)
 }
 
 function isUndoConflict(err) {
