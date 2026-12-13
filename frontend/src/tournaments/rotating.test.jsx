@@ -102,8 +102,13 @@ describe('scores', () => {
 })
 
 describe('current round', () => {
-  it('shows the tables and who sits out, and saves both scores', async () => {
-    on('GET', '/tournaments/7', [200, rot()])
+  // Round 1 with a tally already on table 1.
+  const tallied = (a, b, version = 1) =>
+    rot({ version, rotating_matches: [{ ...game(1, 1, 0, [0, 3], [1, 2]), live_score_a: a, live_score_b: b }] })
+  const card = async () => (await screen.findByRole('heading', { name: 'Round 1 of 3' })).closest('section')
+
+  it('shows the tables and who sits out, and saves the tally', async () => {
+    on('GET', '/tournaments/7', [200, tallied(10, 7)])
     const round2 = rot({
       rotating_matches: [game(1, 1, 0, [0, 3], [1, 2], [10, 7]), game(2, 2, 0, [0, 4], [3, 1])],
       current_round: 2,
@@ -112,16 +117,16 @@ describe('current round', () => {
     on('POST', '/tournaments/7/rotating/1/result', [201, round2])
     renderPage()
 
-    const card = (await screen.findByRole('heading', { name: 'Round 1 of 3' })).closest('section')
-    expect(within(card).getAllByText('Ann + Dee').length).toBeGreaterThan(0)
-    expect(within(card).getAllByText('Ben + Cy').length).toBeGreaterThan(0)
-    expect(within(card).getByText('Eve sits out this round.')).toBeTruthy()
+    const c = await card()
+    expect(within(c).getAllByText('Ann + Dee').length).toBeGreaterThan(0)
+    expect(within(c).getAllByText('Ben + Cy').length).toBeGreaterThan(0)
+    expect(within(c).getByText('Eve sits out this round.')).toBeTruthy()
     expect(screen.getByText(/Rotating partners · Doubles · Round 1 of 3/)).toBeTruthy()
+    // No score boxes: goals are counted with the buttons.
+    expect(within(c).queryByRole('spinbutton')).toBeNull()
+    expect(within(c).queryByRole('button', { name: /Type scores/ })).toBeNull()
 
-    await userEvent.type(within(card).getByLabelText('Ann + Dee score'), '10')
-    await userEvent.type(within(card).getByLabelText('Ben + Cy score'), '7')
-    await userEvent.click(within(card).getByRole('button', { name: 'Save table 1' }))
-
+    await userEvent.click(within(c).getByRole('button', { name: 'Save table 1: 10–7' }))
     const post = calls('POST', '/rotating/1/result')[0]
     expect(JSON.parse(post[1].body)).toEqual({ score_a: 10, score_b: 7 })
     expect(post[1].headers.Authorization).toBe('Bearer tok')
@@ -131,52 +136,47 @@ describe('current round', () => {
     expect(screen.getAllByText('Ann + Eve').length).toBeGreaterThan(0)
   })
 
-  it('fills the score fields from the live tally', async () => {
-    const tallied = (a, b, version) => rot({ version, rotating_matches: [{ ...game(1, 1, 0, [0, 3], [1, 2]), live_score_a: a, live_score_b: b }] })
-    on('GET', '/tournaments/7', [200, tallied(0, 0, 1)])
+  it('counts goals with +1 and saves only when not tied', async () => {
+    on('GET', '/tournaments/7', [200, tallied(0, 0)])
     on('POST', '/tournaments/7/rotating/1/live-score', [200, tallied(1, 0, 2)])
     on('POST', '/tournaments/7/rotating/1/result', [201, rot({ version: 3, rotating_matches: [game(1, 1, 0, [0, 3], [1, 2], [1, 0])], next_rotating_match_ids: [] })])
     renderPage()
-    const card = (await screen.findByRole('heading', { name: 'Round 1 of 3' })).closest('section')
-    expect(within(card).getByLabelText('Ann + Dee score').value).toBe('')
-    await userEvent.click(within(card).getByRole('button', { name: 'Ann + Dee plus 1' }))
+    const c = await card()
+    expect(within(c).getByRole('button', { name: 'Save table 1: 0–0' }).disabled).toBe(true)
+    expect(within(c).getByText('Tap +1 for each goal.')).toBeTruthy()
+
+    await userEvent.click(within(c).getByRole('button', { name: 'Ann + Dee plus 1' }))
     expect(JSON.parse(calls('POST', '/rotating/1/live-score')[0][1].body)).toEqual({ team: 'a', delta: 1 })
-    await vi.waitFor(() => expect(within(card).getByLabelText('Ann + Dee score').value).toBe('1'))
-    expect(within(card).getByLabelText('Ben + Cy score').value).toBe('0')
-    await userEvent.click(within(card).getByRole('button', { name: 'Save table 1' }))
+    const save = await within(c).findByRole('button', { name: 'Save table 1: 1–0' })
+    expect(save.disabled).toBe(false)
+    await userEvent.click(save)
     expect(JSON.parse(calls('POST', '/rotating/1/result')[0][1].body)).toEqual({ score_a: 1, score_b: 0 })
   })
 
-  it('checks scores before calling the server', async () => {
-    on('GET', '/tournaments/7', [200, rot()])
+  it('says play on when the tally is level', async () => {
+    on('GET', '/tournaments/7', [200, tallied(5, 5)])
     renderPage()
-    const card = (await screen.findByRole('heading', { name: 'Round 1 of 3' })).closest('section')
-    await userEvent.type(within(card).getByLabelText('Ann + Dee score'), '10')
-    await userEvent.click(within(card).getByRole('button', { name: 'Save table 1' }))
-    expect(within(card).getByRole('alert').textContent).toBe('Enter both scores.')
-    await userEvent.type(within(card).getByLabelText('Ben + Cy score'), '10')
-    await userEvent.click(within(card).getByRole('button', { name: 'Save table 1' }))
-    expect(within(card).getByRole('alert').textContent).toMatch(/tied/)
-    expect(calls('POST', '/result')).toHaveLength(0)
+    const c = await card()
+    expect(within(c).getByRole('button', { name: 'Save table 1: 5–5' }).disabled).toBe(true)
+    expect(within(c).getByText("Scores can't be tied; play on.")).toBeTruthy()
   })
 
   it('shows a server error on the table that failed', async () => {
-    on('GET', '/tournaments/7', [200, rot()])
+    on('GET', '/tournaments/7', [200, tallied(10, 4)])
     on('POST', '/tournaments/7/rotating/1/result', [409, { error: 'this game already has a result; correct it instead' }])
     renderPage()
-    const card = (await screen.findByRole('heading', { name: 'Round 1 of 3' })).closest('section')
-    await userEvent.type(within(card).getByLabelText('Ann + Dee score'), '10')
-    await userEvent.type(within(card).getByLabelText('Ben + Cy score'), '4')
-    await userEvent.click(within(card).getByRole('button', { name: 'Save table 1' }))
-    expect((await within(card).findByRole('alert')).textContent).toContain('already has a result')
+    const c = await card()
+    await userEvent.click(within(c).getByRole('button', { name: 'Save table 1: 10–4' }))
+    expect((await within(c).findByRole('alert')).textContent).toContain('already has a result')
     expect(screen.queryByRole('status')).toBeNull()
   })
 
-  it('has no score forms on the spectator view', async () => {
-    on('GET', '/tournaments/7', [200, rot()])
+  it('has no buttons on the spectator view', async () => {
+    on('GET', '/tournaments/7', [200, tallied(3, 2)])
     renderPage(true)
-    const card = (await screen.findByRole('heading', { name: 'Round 1 of 3' })).closest('section')
-    expect(within(card).queryByRole('button', { name: /Save table/ })).toBeNull()
+    const c = await card()
+    expect(within(c).queryByRole('button')).toBeNull()
+    expect(within(c).getByLabelText('Ann + Dee 3')).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Manage tournament' })).toBeNull()
   })
 })
