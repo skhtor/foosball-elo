@@ -89,7 +89,7 @@ function TournamentRow({ t }) {
         <span className="tournament-list-name">{t.name}</span>
         <span className="muted">
           {new Date(t.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
-          {' · '}{FORMAT_LABELS[t.format]} · {t.entrant_count} teams
+          {' · '}{FORMAT_LABELS[t.format]} · {t.entrant_count} {t.format === 'rotating_partners' ? 'players' : 'teams'}
         </span>
         <span className={t.finished ? 'muted' : 'status-live'}>{stageText(t)}</span>
       </Link>
