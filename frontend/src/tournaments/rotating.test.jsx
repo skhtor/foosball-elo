@@ -126,7 +126,7 @@ describe('current round', () => {
     expect(within(c).queryByRole('spinbutton')).toBeNull()
     expect(within(c).queryByRole('button', { name: /Type scores/ })).toBeNull()
 
-    await userEvent.click(within(c).getByRole('button', { name: 'Save table 1: 10–7' }))
+    await userEvent.click(within(c).getByRole('button', { name: 'Save' }))
     const post = calls('POST', '/rotating/1/result')[0]
     expect(JSON.parse(post[1].body)).toEqual({ score_a: 10, score_b: 7 })
     expect(post[1].headers.Authorization).toBe('Bearer tok')
@@ -142,12 +142,12 @@ describe('current round', () => {
     on('POST', '/tournaments/7/rotating/1/result', [201, rot({ version: 3, rotating_matches: [game(1, 1, 0, [0, 3], [1, 2], [1, 0])], next_rotating_match_ids: [] })])
     renderPage()
     const c = await card()
-    expect(within(c).getByRole('button', { name: 'Save table 1: 0–0' }).disabled).toBe(true)
+    expect(within(c).getByRole('button', { name: 'Save' }).disabled).toBe(true)
     expect(within(c).getByText('Tap +1 for each goal.')).toBeTruthy()
 
     await userEvent.click(within(c).getByRole('button', { name: 'Ann + Dee plus 1' }))
     expect(JSON.parse(calls('POST', '/rotating/1/live-score')[0][1].body)).toEqual({ team: 'a', delta: 1 })
-    const save = await within(c).findByRole('button', { name: 'Save table 1: 1–0' })
+    const save = await within(c).findByRole('button', { name: 'Save' })
     expect(save.disabled).toBe(false)
     await userEvent.click(save)
     expect(JSON.parse(calls('POST', '/rotating/1/result')[0][1].body)).toEqual({ score_a: 1, score_b: 0 })
@@ -157,7 +157,7 @@ describe('current round', () => {
     on('GET', '/tournaments/7', [200, tallied(5, 5)])
     renderPage()
     const c = await card()
-    expect(within(c).getByRole('button', { name: 'Save table 1: 5–5' }).disabled).toBe(true)
+    expect(within(c).getByRole('button', { name: 'Save' }).disabled).toBe(true)
     expect(within(c).getByText("Scores can't be tied; play on.")).toBeTruthy()
   })
 
@@ -166,7 +166,7 @@ describe('current round', () => {
     on('POST', '/tournaments/7/rotating/1/result', [409, { error: 'this game already has a result; correct it instead' }])
     renderPage()
     const c = await card()
-    await userEvent.click(within(c).getByRole('button', { name: 'Save table 1: 10–4' }))
+    await userEvent.click(within(c).getByRole('button', { name: 'Save' }))
     expect((await within(c).findByRole('alert')).textContent).toContain('already has a result')
     expect(screen.queryByRole('status')).toBeNull()
   })

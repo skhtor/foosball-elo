@@ -111,7 +111,7 @@ function GameCard({ tournament, match, readOnly, busy, onSave, now, offset, onCl
         <>
           {error && <p role="alert" className="form-error">{error}</p>}
           <button type="button" className="btn btn-primary btn-wide" disabled={busy || a === b} onClick={save}>
-            Save table {match.court + 1}: {a}–{b}
+            Save
           </button>
           {a === b && <p className="muted">{a === 0 ? 'Tap +1 for each goal.' : "Scores can't be tied; play on."}</p>}
         </>
