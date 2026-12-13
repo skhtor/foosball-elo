@@ -36,10 +36,16 @@ type tournamentState struct {
 	Version      int
 	CreatedAt    time.Time
 	ArchivedAt   *time.Time
+	Rounds       *int // rotating_partners only
 
 	Entrants []tournamentEntrant // seed order
 	Matches  []tournament.Match
 	PlayedAt map[int]time.Time // by match ID
+
+	// Rotating partners only.
+	Roster           []models.RosterPlayer // seed order
+	Rotating         []tournament.RotatingGame
+	RotatingPlayedAt map[int]time.Time // by rotating match ID
 }
 
 type tournamentEntrant struct {
@@ -87,7 +93,13 @@ func (r *Repository) CreateTournament(ctx context.Context, req models.CreateTour
 	}
 	format := tournament.Format(req.Format)
 	if !format.Valid() {
-		return nil, invalid("format must be knockout, round_robin or round_robin_knockout")
+		return nil, invalid("format must be knockout, round_robin, round_robin_knockout or rotating_partners")
+	}
+	if format == tournament.FormatRotatingPartners {
+		return r.createRotating(ctx, name, req)
+	}
+	if len(req.Players) > 0 || req.Rounds != nil {
+		return nil, invalid("players and rounds are only for rotating_partners; list teams instead")
 	}
 	var perTeam int
 	switch req.GameType {
@@ -287,11 +299,11 @@ func (r *Repository) ListTournaments(ctx context.Context, includeArchived bool) 
 }
 
 func loadTournament(ctx context.Context, q querier, id int) (*tournamentState, error) {
-	st := &tournamentState{ID: id, PlayedAt: make(map[int]time.Time)}
+	st := &tournamentState{ID: id, PlayedAt: make(map[int]time.Time), RotatingPlayedAt: make(map[int]time.Time)}
 	var format, stage string
 	err := q.QueryRow(ctx,
-		`SELECT name, game_type, format, advance_count, stage, version, created_at, archived_at FROM tournaments WHERE id = $1`, id,
-	).Scan(&st.Name, &st.GameType, &format, &st.AdvanceCount, &stage, &st.Version, &st.CreatedAt, &st.ArchivedAt)
+		`SELECT name, game_type, format, advance_count, stage, version, created_at, archived_at, rounds FROM tournaments WHERE id = $1`, id,
+	).Scan(&st.Name, &st.GameType, &format, &st.AdvanceCount, &stage, &st.Version, &st.CreatedAt, &st.ArchivedAt, &st.Rounds)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, notFound("tournament not found")
 	}
@@ -299,6 +311,11 @@ func loadTournament(ctx context.Context, q querier, id int) (*tournamentState, e
 		return nil, err
 	}
 	st.Format, st.Stage = tournament.Format(format), tournament.Stage(stage)
+	if st.Format == tournament.FormatRotatingPartners {
+		if err := loadRotating(ctx, q, st); err != nil {
+			return nil, err
+		}
+	}
 
 	rows, err := q.Query(ctx, `
 		SELECT e.id, e.seed, p.id, p.name
@@ -368,12 +385,19 @@ func buildDetail(st *tournamentState) *models.TournamentDetail {
 			ID: st.ID, Name: st.Name, GameType: st.GameType, Format: string(st.Format),
 			AdvanceCount: st.AdvanceCount, Stage: string(st.Stage), Version: st.Version,
 			CreatedAt: st.CreatedAt, EntrantCount: len(st.Entrants), ArchivedAt: st.ArchivedAt,
+			Rounds: st.Rounds,
 		},
 		Entrants:     make([]models.TournamentEntrant, 0, len(st.Entrants)),
 		Matches:      make([]models.TournamentMatch, 0, len(st.Matches)),
 		Standings:    []models.TournamentStanding{},
 		NextMatchIDs: []int{},
 		SitsOut:      []models.RoundSitOut{},
+
+		Players:              []models.RosterPlayer{},
+		RotatingMatches:      []models.RotatingMatch{},
+		PlayerStandings:      []models.PlayerStanding{},
+		RotatingSitsOut:      []models.RotatingSitOut{},
+		NextRotatingMatchIDs: []int{},
 	}
 
 	names := make(map[int]string, len(st.Entrants))
@@ -429,6 +453,10 @@ func buildDetail(st *tournamentState) *models.TournamentDetail {
 
 	if st.Format == tournament.FormatRoundRobinKnockout && st.Stage == tournament.StageRoundRobin {
 		d.KnockoutPreview = knockoutPreview(st, standings)
+	}
+
+	if st.Format == tournament.FormatRotatingPartners {
+		buildRotatingDetail(st, d)
 	}
 
 	// Finished and champion.
@@ -624,7 +652,8 @@ func (r *Repository) UndoResult(ctx context.Context, tournamentID, matchID int, 
 }
 
 // StartKnockout ends the round robin of a round_robin_knockout event and
-// builds the bracket from the top teams.
+// builds the bracket from the top teams. For rotating_partners it starts the
+// final once every round is played.
 func (r *Repository) StartKnockout(ctx context.Context, tournamentID int) (*models.TournamentDetail, error) {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
@@ -640,6 +669,15 @@ func (r *Repository) StartKnockout(ctx context.Context, tournamentID int) (*mode
 	}
 	if st.ArchivedAt != nil {
 		return nil, errArchived
+	}
+	if st.Format == tournament.FormatRotatingPartners {
+		if err := startRotatingFinal(ctx, tx, st); err != nil {
+			return nil, err
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return nil, err
+		}
+		return r.GetTournament(ctx, tournamentID)
 	}
 	if st.Format != tournament.FormatRoundRobinKnockout {
 		return nil, conflict("this tournament has no knockout stage")
@@ -701,6 +739,7 @@ func (r *Repository) DeleteTournament(ctx context.Context, tournamentID int) err
 	}
 	// Order matters: matches reference games, games reference the tournament.
 	for _, q := range []string{
+		`DELETE FROM tournament_rotating_matches WHERE tournament_id = $1`,
 		`DELETE FROM tournament_matches WHERE tournament_id = $1`,
 		`DELETE FROM games WHERE tournament_id = $1`,
 		`DELETE FROM tournaments WHERE id = $1`,

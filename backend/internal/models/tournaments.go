@@ -4,14 +4,32 @@ import "time"
 
 type CreateTournamentRequest struct {
 	Name     string `json:"name"`
-	GameType string `json:"game_type"` // singles or doubles
-	Format   string `json:"format"`    // knockout, round_robin or round_robin_knockout
-	// AdvanceCount is how many go from the round robin to the knockout.
-	// Required for round_robin_knockout, ignored otherwise.
+	GameType string `json:"game_type"` // singles or doubles; rotating_partners is always doubles
+	Format   string `json:"format"`    // knockout, round_robin, round_robin_knockout or rotating_partners
+	// AdvanceCount is how many go through to the knockout. Required for
+	// round_robin_knockout. For rotating_partners it is the optional final
+	// (4, 8 or 16 players); leave it out for no final. Ignored otherwise.
 	AdvanceCount *int `json:"advance_count"`
 	// Teams lists player IDs per entrant: one each for singles, two for doubles.
 	// For round robin formats the order is the seeding; knockout seeds by rating.
+	// Not used by rotating_partners.
 	Teams [][]int `json:"teams"`
+	// Players and Rounds are for rotating_partners only: everyone taking part
+	// (seeded by rating) and the planned number of rounds (1 to 15).
+	Players []int `json:"players"`
+	Rounds  *int  `json:"rounds"`
+}
+
+// RotatingResultRequest records or corrects a rotating partners game. Both
+// scores are required, because standings are goals scored.
+type RotatingResultRequest struct {
+	ScoreA *int `json:"score_a"`
+	ScoreB *int `json:"score_b"`
+}
+
+// SetRoundsRequest changes how many rounds a rotating partners event plays.
+type SetRoundsRequest struct {
+	Rounds int `json:"rounds"`
 }
 
 // MatchResultRequest records or corrects a result. Scores are optional; send
@@ -35,6 +53,11 @@ type Tournament struct {
 	Finished          bool      `json:"finished"`
 	ChampionEntrantID *int      `json:"champion_entrant_id"`
 	ChampionName      string    `json:"champion_name"`
+	// ChampionPlayerID is set when a rotating partners event without a final
+	// has a single leader at the end.
+	ChampionPlayerID *int `json:"champion_player_id"`
+	// Rounds is the planned number of rounds (rotating_partners only).
+	Rounds *int `json:"rounds"`
 	// ArchivedAt is set when the tournament is archived: hidden from the main
 	// list and read-only, with its games still counting towards ratings.
 	ArchivedAt *time.Time `json:"archived_at"`
@@ -52,6 +75,75 @@ type TournamentDetail struct {
 	SitsOut []RoundSitOut `json:"sits_out"`
 	// KnockoutPreview is set once a round_robin_knockout event's round robin is complete.
 	KnockoutPreview *KnockoutPreview `json:"knockout_preview"`
+
+	// Rotating partners only; empty for other formats.
+	Players         []RosterPlayer   `json:"players"`
+	RotatingMatches []RotatingMatch  `json:"rotating_matches"`
+	PlayerStandings []PlayerStanding `json:"player_standings"`
+	RotatingSitsOut []RotatingSitOut `json:"rotating_sits_out"`
+	// CurrentRound is the latest round drawn so far.
+	CurrentRound int `json:"current_round"`
+	// NextRotatingMatchIDs are the current round's games still to play.
+	NextRotatingMatchIDs []int `json:"next_rotating_match_ids"`
+	// FinalPreview is set for rotating events with a final, before it starts.
+	FinalPreview *FinalPreview `json:"final_preview"`
+}
+
+type RosterPlayer struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+	Seed int    `json:"seed"`
+}
+
+// RotatingMatch is one 2v2 game in a rotating partners round.
+type RotatingMatch struct {
+	ID       int             `json:"id"`
+	Round    int             `json:"round"`
+	Court    int             `json:"court"`
+	Label    string          `json:"label"` // "Round 2, table 1"
+	TeamA    []EntrantPlayer `json:"team_a"`
+	TeamB    []EntrantPlayer `json:"team_b"`
+	GameID   *int            `json:"game_id"`
+	ScoreA   *int            `json:"score_a"`
+	ScoreB   *int            `json:"score_b"`
+	PlayedAt *time.Time      `json:"played_at"`
+}
+
+// PlayerStanding is one row of the rotating partners table, best first.
+type PlayerStanding struct {
+	PlayerID        int    `json:"player_id"`
+	Name            string `json:"name"`
+	Rank            int    `json:"rank"`
+	Played          int    `json:"played"`
+	SatOut          int    `json:"sat_out"`
+	Wins            int    `json:"wins"`
+	Losses          int    `json:"losses"`
+	Points          int    `json:"points"` // goals scored by the player's teams
+	PointsAgainst   int    `json:"points_against"`
+	PointDifference int    `json:"point_difference"`
+	Tiebreak        string `json:"tiebreak"` // "", score_difference, wins, tied
+	Qualifies       bool   `json:"qualifies"`
+}
+
+type RotatingSitOut struct {
+	Round     int   `json:"round"`
+	PlayerIDs []int `json:"player_ids"`
+}
+
+// FinalPreview shows who makes the final and its first games, before the
+// organizer starts it. Teams are paired in blocks of 4: 1st+4th v 2nd+3rd,
+// 5th+8th v 6th+7th, and so on.
+type FinalPreview struct {
+	Ready      bool           `json:"ready"`
+	Blocked    string         `json:"blocked,omitempty"`
+	Tied       []int          `json:"tied_player_ids,omitempty"`
+	Qualifiers []int          `json:"qualifier_player_ids,omitempty"`
+	Matches    []FinalPairing `json:"matches,omitempty"`
+}
+
+type FinalPairing struct {
+	TeamA []EntrantPlayer `json:"team_a"`
+	TeamB []EntrantPlayer `json:"team_b"`
 }
 
 type TournamentEntrant struct {

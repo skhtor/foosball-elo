@@ -101,6 +101,10 @@ func main() {
 		r.Post("/tournaments/{id}/matches/{matchID}/result", handler.RecordResult)
 		r.Put("/tournaments/{id}/matches/{matchID}/result", handler.CorrectResult)
 		r.Delete("/tournaments/{id}/matches/{matchID}/result", handler.UndoResult)
+		r.Put("/tournaments/{id}/rounds", handler.SetRotatingRounds)
+		r.Post("/tournaments/{id}/rotating/{matchID}/result", handler.RecordRotatingResult)
+		r.Put("/tournaments/{id}/rotating/{matchID}/result", handler.CorrectRotatingResult)
+		r.Delete("/tournaments/{id}/rotating/{matchID}/result", handler.UndoRotatingResult)
 	})
 
 	srv := &http.Server{

@@ -13,7 +13,7 @@ import (
 	"github.com/sassoonkuyumcian/foosball-elo/migrations"
 )
 
-var versions = []string{"001_init", "002_replay_foundation", "003_tournaments", "004_tournament_archive"}
+var versions = []string{"001_init", "002_replay_foundation", "003_tournaments", "004_tournament_archive", "005_rotating_partners"}
 
 func TestFreshSchemaAndSecondRun(t *testing.T) {
 	ctx := context.Background()
@@ -28,7 +28,7 @@ func TestFreshSchemaAndSecondRun(t *testing.T) {
 	}
 	var n int
 	pool.QueryRow(ctx, "SELECT COUNT(*) FROM schema_migrations").Scan(&n)
-	if n != 4 {
+	if n != len(versions) {
 		t.Fatalf("recorded %d", n)
 	}
 	applied, err = migrate.Run(ctx, pool, migrations.FS, t.Logf)
@@ -87,12 +87,12 @@ func TestLiveUpgradePath(t *testing.T) {
 	if err != nil {
 		t.Fatalf("runner on live-shaped db: %v", err)
 	}
-	if len(applied) != 4 {
+	if len(applied) != len(versions) {
 		t.Fatalf("applied %v", applied)
 	}
 	var n int
 	pool.QueryRow(ctx, "SELECT COUNT(*) FROM schema_migrations").Scan(&n)
-	if n != 4 {
+	if n != len(versions) {
 		t.Fatalf("recorded %d", n)
 	}
 	after := counts()

@@ -184,3 +184,79 @@ func resultOptions(w http.ResponseWriter, r *http.Request) (repository.ResultOpt
 	}
 	return opts, true
 }
+
+// RecordRotatingResult: POST /tournaments/{id}/rotating/{matchID}/result
+func (h *Handler) RecordRotatingResult(w http.ResponseWriter, r *http.Request) {
+	tid, mid, ok := matchParams(w, r)
+	if !ok {
+		return
+	}
+	var req models.RotatingResultRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	t, err := h.repo.RecordRotatingResult(r.Context(), tid, mid, req)
+	if err != nil {
+		respondRepoErr(w, err)
+		return
+	}
+	h.publishDetail(t)
+	respondJSON(w, http.StatusCreated, t)
+}
+
+// CorrectRotatingResult: PUT /tournaments/{id}/rotating/{matchID}/result
+func (h *Handler) CorrectRotatingResult(w http.ResponseWriter, r *http.Request) {
+	tid, mid, ok := matchParams(w, r)
+	if !ok {
+		return
+	}
+	var req models.RotatingResultRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	t, err := h.repo.CorrectRotatingResult(r.Context(), tid, mid, req)
+	if err != nil {
+		respondRepoErr(w, err)
+		return
+	}
+	h.publishDetail(t)
+	respondJSON(w, http.StatusOK, t)
+}
+
+// UndoRotatingResult: DELETE /tournaments/{id}/rotating/{matchID}/result[?preview=true|confirm=true]
+func (h *Handler) UndoRotatingResult(w http.ResponseWriter, r *http.Request) {
+	tid, mid, ok := matchParams(w, r)
+	if !ok {
+		return
+	}
+	opts, ok := resultOptions(w, r)
+	if !ok {
+		return
+	}
+	change, err := h.repo.UndoRotatingResult(r.Context(), tid, mid, opts)
+	if err != nil {
+		respondRepoErr(w, err)
+		return
+	}
+	h.publishChange(change)
+	respondJSON(w, http.StatusOK, change)
+}
+
+// SetRotatingRounds: PUT /tournaments/{id}/rounds
+func (h *Handler) SetRotatingRounds(w http.ResponseWriter, r *http.Request) {
+	id, ok := idParam(w, r)
+	if !ok {
+		return
+	}
+	var req models.SetRoundsRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	t, err := h.repo.SetRotatingRounds(r.Context(), id, req)
+	if err != nil {
+		respondRepoErr(w, err)
+		return
+	}
+	h.publishDetail(t)
+	respondJSON(w, http.StatusOK, t)
+}

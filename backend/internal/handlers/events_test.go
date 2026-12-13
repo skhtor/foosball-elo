@@ -45,6 +45,10 @@ func newLiveEnv(t *testing.T, heartbeat time.Duration) *liveEnv {
 	r.Post("/tournaments/{id}/matches/{matchID}/result", h.RecordResult)
 	r.Put("/tournaments/{id}/matches/{matchID}/result", h.CorrectResult)
 	r.Delete("/tournaments/{id}/matches/{matchID}/result", h.UndoResult)
+	r.Put("/tournaments/{id}/rounds", h.SetRotatingRounds)
+	r.Post("/tournaments/{id}/rotating/{matchID}/result", h.RecordRotatingResult)
+	r.Put("/tournaments/{id}/rotating/{matchID}/result", h.CorrectRotatingResult)
+	r.Delete("/tournaments/{id}/rotating/{matchID}/result", h.UndoRotatingResult)
 
 	srv := httptest.NewServer(r)
 	t.Cleanup(srv.Close)
@@ -402,4 +406,46 @@ func TestFailedWriteDoesNotPublish(t *testing.T) {
 		t.Fatalf("unexpected event %+v", ev)
 	case <-time.After(30 * time.Millisecond):
 	}
+}
+
+func TestEventsRotatingPartnersWrites(t *testing.T) {
+	e := newLiveEnv(t, time.Hour)
+	var players []int
+	for i := 0; i < 4; i++ {
+		p, err := e.repo.CreatePlayer(context.Background(), fmt.Sprintf("R%d", i+1))
+		if err != nil {
+			t.Fatal(err)
+		}
+		players = append(players, p.ID)
+	}
+	rounds := 1
+	d, err := e.repo.CreateTournament(context.Background(), models.CreateTournamentRequest{
+		Name: "Mexicano", GameType: "doubles", Format: "rotating_partners", Players: players, Rounds: &rounds,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := e.open(t, d.ID)
+	s.expectChanged(t, d.ID, d.Version)
+
+	game := d.NextRotatingMatchIDs[0]
+	path := fmt.Sprintf("/tournaments/%d/rotating/%d/result", d.ID, game)
+	e.mustDo(t, http.MethodPost, path, `{"score_a":10}`, http.StatusBadRequest)
+	e.mustDo(t, http.MethodPost, path, `{"score_a":10,"score_b":6}`, http.StatusCreated)
+	s.expectChanged(t, d.ID, d.Version+1)
+	e.mustDo(t, http.MethodPut, path, `{"score_a":10,"score_b":8}`, http.StatusOK)
+	s.expectChanged(t, d.ID, d.Version+2)
+
+	// Adding a round draws it and signals once.
+	e.mustDo(t, http.MethodPut, fmt.Sprintf("/tournaments/%d/rounds", d.ID), `{"rounds":2}`, http.StatusOK)
+	s.expectChanged(t, d.ID, d.Version+3)
+
+	// Undoing round 1 would remove round 2's draw: 409 without confirm, nothing published.
+	e.mustDo(t, http.MethodDelete, path, "", http.StatusConflict)
+	e.mustDo(t, http.MethodDelete, path+"?preview=true", "", http.StatusOK)
+	e.mustDo(t, http.MethodDelete, path+"?confirm=true", "", http.StatusOK)
+	s.expectChanged(t, d.ID, d.Version+4)
+
+	e.mustDo(t, http.MethodPost, fmt.Sprintf("/tournaments/%d/rotating/abc/result", d.ID), `{}`, http.StatusBadRequest)
+	e.mustDo(t, http.MethodPost, fmt.Sprintf("/tournaments/%d/rotating/999999/result", d.ID), `{"score_a":10,"score_b":1}`, http.StatusNotFound)
 }

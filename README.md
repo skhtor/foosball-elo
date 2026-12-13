@@ -86,14 +86,30 @@ start the API without migrating.
 
 ### Tournaments
 
-Formats: `knockout`, `round_robin`, and `round_robin_knockout` (a round robin, then a knockout
-for the top `advance_count`). Results are ordinary games, so they count towards ratings.
+Formats: `knockout`, `round_robin`, `round_robin_knockout` (a round robin, then a knockout
+for the top `advance_count`), and `rotating_partners`. Results are ordinary games, so they count
+towards ratings.
+
+`rotating_partners` (Mexicano) is doubles with a new partner every round, ranked per player:
+- Points are the goals your team scored, then goal difference, then wins. Sitting out scores 0.
+- Round 1 groups players by rating in blocks of 4 (1st+4th v 2nd+3rd, 5th+8th v 6th+7th, ...).
+  Later rounds group by the current standings. Within a block, the split that repeats the fewest
+  earlier partnerships wins; a repeat is allowed when every split has one.
+- If the player count isn't a multiple of 4, the extra players sit out: those who have sat out
+  least, then longest ago, then lowest in the standings.
+- Each round is drawn when the round before is finished.
+- An optional final for the top 4, 8 or 16 (`advance_count`) pairs the qualifiers in blocks of 4
+  the same way, and each block's two teams meet in the first knockout round.
 
 - `GET /api/tournaments` - List tournaments, unfinished first (`?include_archived=true` for archived ones too)
 - `POST /api/tournaments` - Create: `{"name", "game_type", "format", "advance_count", "teams": [[player ids], ...]}`.
-  Knockout seeds by current rating; round robin keeps the order given.
+  Knockout seeds by current rating; round robin keeps the order given. For `rotating_partners`
+  send `{"name", "game_type": "doubles", "format": "rotating_partners", "players": [ids], "rounds": 1-15}`
+  and optionally `"advance_count": 4|8|16` for a final. Players are seeded by rating.
 - `GET /api/tournaments/{id}` - Entrants, matches, round robin table, `next_match_ids`, and a
-  `knockout_preview` once the round robin is complete
+  `knockout_preview` once the round robin is complete. Rotating events also have `players`,
+  `rotating_matches`, `player_standings`, `rotating_sits_out`, `current_round`,
+  `next_rotating_match_ids` and, with a final, `final_preview`
 - `POST /api/tournaments/{id}/archive` / `unarchive` - Hide it from the list and make it read-only, or
   restore it. Its games keep counting towards ratings.
 - `DELETE /api/tournaments/{id}` - Delete it and its games; ratings are recalculated
@@ -103,13 +119,24 @@ for the top `advance_count`). Results are ordinary games, so they count towards 
   pages refetch the tournament when the version is newer. Single backend instance only (the broker is
   in memory), and a proxy in front of the API must not buffer the stream.
 - `POST /api/tournaments/{id}/knockout` - End the round robin and build the bracket (409 if teams
-  are tied for the last place; add scores to break the tie)
+  are tied for the last place; add scores to break the tie). For `rotating_partners`, start the
+  final once every round is played (409 with `details.tied_player_ids` if players are tied for the
+  last place)
 - `POST /api/tournaments/{id}/matches/{matchID}/result` - `{"winner_entrant_id", "score_a", "score_b"}`;
   scores are optional (both or neither)
 - `PUT /api/tournaments/{id}/matches/{matchID}/result` - Correct a result. If a knockout winner
   changes and later matches were played with the old winner, it returns 409 listing them in
   `details.undone`; repeat with `?confirm=true` to clear them. `?preview=true` lists them without saving.
 - `DELETE /api/tournaments/{id}/matches/{matchID}/result` - Undo a result (same `preview` / `confirm`)
+- `POST /api/tournaments/{id}/rotating/{matchID}/result` - `{"score_a", "score_b"}`, both required.
+  Finishing a round draws the next one.
+- `PUT /api/tournaments/{id}/rotating/{matchID}/result` - Correct the scores. Rounds already drawn
+  stay as they are.
+- `DELETE /api/tournaments/{id}/rotating/{matchID}/result` - Undo a result. Results in later rounds
+  must be undone first; a later round that was drawn but not started is removed, which needs
+  `?confirm=true` (`?preview=true` lists it in `undone`)
+- `PUT /api/tournaments/{id}/rounds` - `{"rounds": 1-15}`: add rounds (drawn straight away if the
+  last one is finished) or end early (removes drawn rounds with no results)
 
 Tournament games can't be edited or deleted through `/api/games`; use the tournament endpoints.
 

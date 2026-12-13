@@ -6,6 +6,9 @@
 //	round robin:  RoundRobin -> matches -> Standings -> Qualifiers --+
 //	                                                                  |
 //	knockout:     Knockout(seeded) -> Advance / Unwind  <-------------+
+//
+// Rotating partners (rotating.go) draws a new 2v2 round at a time and ranks
+// players on their own, with an optional knockout final.
 package tournament
 
 // Format is how a tournament is played.
@@ -20,7 +23,7 @@ const (
 // Valid reports whether f is a known format.
 func (f Format) Valid() bool {
 	switch f {
-	case FormatKnockout, FormatRoundRobin, FormatRoundRobinKnockout:
+	case FormatKnockout, FormatRoundRobin, FormatRoundRobinKnockout, FormatRotatingPartners:
 		return true
 	}
 	return false
@@ -28,8 +31,11 @@ func (f Format) Valid() bool {
 
 // FirstStage is the stage a new tournament of this format starts in.
 func (f Format) FirstStage() Stage {
-	if f == FormatKnockout {
+	switch f {
+	case FormatKnockout:
 		return StageKnockout
+	case FormatRotatingPartners:
+		return StageRotating
 	}
 	return StageRoundRobin
 }
