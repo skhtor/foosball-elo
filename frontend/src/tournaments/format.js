@@ -12,8 +12,6 @@ export const isRotating = (t) => t?.format === 'rotating_partners'
 // Final sizes a rotating partners event can end with.
 export const FINAL_SIZES = [4, 8, 16]
 
-// Suggested rounds for a rotating partners event: one per player, at most 8.
-export const suggestedRounds = (players) => Math.max(1, Math.min(players, 8))
 
 export const TIEBREAK_LABELS = {
   head_to_head: 'Head to head',
