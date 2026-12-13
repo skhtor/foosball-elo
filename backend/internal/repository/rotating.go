@@ -68,6 +68,9 @@ func (r *Repository) createRotating(ctx context.Context, name string, req models
 		}
 		final = &n
 	}
+	if req.ThirdPlace && (final == nil || *final/2 < tournament.MinThirdPlaceEntrants) {
+		return nil, invalid("a match for 3rd place needs a final for the top 8 or 16")
+	}
 
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
@@ -96,9 +99,9 @@ func (r *Repository) createRotating(ctx context.Context, name string, req models
 
 	var id int
 	if err := tx.QueryRow(ctx, `
-		INSERT INTO tournaments (name, game_type, format, advance_count, stage, rounds)
-		VALUES ($1, 'doubles', $2, $3, $4, $5) RETURNING id`,
-		name, string(tournament.FormatRotatingPartners), final, string(tournament.StageRotating), *req.Rounds).Scan(&id); err != nil {
+		INSERT INTO tournaments (name, game_type, format, advance_count, stage, rounds, third_place)
+		VALUES ($1, 'doubles', $2, $3, $4, $5, $6) RETURNING id`,
+		name, string(tournament.FormatRotatingPartners), final, string(tournament.StageRotating), *req.Rounds, req.ThirdPlace).Scan(&id); err != nil {
 		return nil, err
 	}
 	for i, p := range order {
@@ -360,7 +363,11 @@ func startRotatingFinal(ctx context.Context, tx pgx.Tx, st *tournamentState) err
 			}
 		}
 	}
-	if err := insertMatches(ctx, tx, st.ID, tournament.PairedKnockout(entrantIDs)); err != nil {
+	bracket := tournament.PairedKnockout(entrantIDs)
+	if st.ThirdPlace {
+		bracket = tournament.AddThirdPlace(bracket)
+	}
+	if err := insertMatches(ctx, tx, st.ID, bracket); err != nil {
 		return err
 	}
 	_, err := tx.Exec(ctx, `UPDATE tournaments SET stage = 'knockout', version = version + 1 WHERE id = $1`, st.ID)

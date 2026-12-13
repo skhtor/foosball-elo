@@ -366,6 +366,7 @@ function TournamentPage({ readOnly = false }) {
             ) : (
               <p className="champion-text">Finished, with a shared first place.</p>
             )}
+            {t.third_place_name && <p>3rd place: <strong>{t.third_place_name}</strong></p>}
           </section>
         )}
 

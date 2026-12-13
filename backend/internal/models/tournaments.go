@@ -18,6 +18,9 @@ type CreateTournamentRequest struct {
 	// (seeded by rating) and the planned number of rounds (1 to 15).
 	Players []int `json:"players"`
 	Rounds  *int  `json:"rounds"`
+	// ThirdPlace adds a match for 3rd place between the semifinal losers.
+	// Needs a knockout of at least 4 teams.
+	ThirdPlace bool `json:"third_place"`
 }
 
 // RotatingResultRequest records or corrects a rotating partners game. Both
@@ -58,6 +61,11 @@ type Tournament struct {
 	ChampionPlayerID *int `json:"champion_player_id"`
 	// Rounds is the planned number of rounds (rotating_partners only).
 	Rounds *int `json:"rounds"`
+	// ThirdPlace is set when the knockout has a match for 3rd place.
+	// ThirdPlaceEntrantID and ThirdPlaceName are its winner once played.
+	ThirdPlace          bool   `json:"third_place"`
+	ThirdPlaceEntrantID *int   `json:"third_place_entrant_id"`
+	ThirdPlaceName      string `json:"third_place_name"`
 	// ArchivedAt is set when the tournament is archived: hidden from the main
 	// list and read-only, with its games still counting towards ratings.
 	ArchivedAt *time.Time `json:"archived_at"`

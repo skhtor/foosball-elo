@@ -46,6 +46,11 @@ export function roundTitle(round, totalRounds) {
 // Name for a knockout slot that has nobody yet: "Winner of Semifinal 1".
 export function slotPlaceholder(t, match, side) {
   if (match.stage !== 'knockout' || match.round === 1) return 'TBD'
+  // Match for 3rd place: the semifinal losers.
+  if (match.slot === 1 && match.round === knockoutRounds(t)) {
+    const semi = (t.matches || []).find((m) => m.stage === 'knockout' && m.round === match.round - 1 && m.slot === (side === 'b' ? 1 : 0))
+    return semi ? `Loser of ${semi.label}` : 'TBD'
+  }
   const feeder = (t.matches || []).find(
     (m) => m.stage === 'knockout' && m.round === match.round - 1 && m.slot === match.slot * 2 + (side === 'b' ? 1 : 0),
   )

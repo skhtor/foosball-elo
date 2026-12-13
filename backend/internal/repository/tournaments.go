@@ -37,6 +37,7 @@ type tournamentState struct {
 	CreatedAt    time.Time
 	ArchivedAt   *time.Time
 	Rounds       *int // rotating_partners only
+	ThirdPlace   bool
 
 	Entrants []tournamentEntrant // seed order
 	Matches  []tournament.Match
@@ -144,6 +145,18 @@ func (r *Repository) CreateTournament(ctx context.Context, req models.CreateTour
 		n := *req.AdvanceCount
 		advance = &n
 	}
+	if req.ThirdPlace {
+		koTeams := len(req.Teams)
+		switch {
+		case format == tournament.FormatRoundRobin:
+			return nil, invalid("a round robin has no knockout, so there is no match for 3rd place")
+		case format == tournament.FormatRoundRobinKnockout:
+			koTeams = *advance
+		}
+		if koTeams < tournament.MinThirdPlaceEntrants {
+			return nil, invalid("a match for 3rd place needs at least %d teams in the knockout", tournament.MinThirdPlaceEntrants)
+		}
+	}
 
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
@@ -166,8 +179,8 @@ func (r *Repository) CreateTournament(ctx context.Context, req models.CreateTour
 
 	var id int
 	if err := tx.QueryRow(ctx,
-		`INSERT INTO tournaments (name, game_type, format, advance_count, stage) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-		name, req.GameType, string(format), advance, string(format.FirstStage())).Scan(&id); err != nil {
+		`INSERT INTO tournaments (name, game_type, format, advance_count, stage, third_place) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+		name, req.GameType, string(format), advance, string(format.FirstStage()), req.ThirdPlace).Scan(&id); err != nil {
 		return nil, err
 	}
 
@@ -189,6 +202,9 @@ func (r *Repository) CreateTournament(ctx context.Context, req models.CreateTour
 	var matches []tournament.Match
 	if format == tournament.FormatKnockout {
 		matches = tournament.Knockout(entrantIDs)
+		if req.ThirdPlace {
+			matches = tournament.AddThirdPlace(matches)
+		}
 	} else {
 		matches = tournament.RoundRobinMatches(entrantIDs)
 	}
@@ -302,8 +318,8 @@ func loadTournament(ctx context.Context, q querier, id int) (*tournamentState, e
 	st := &tournamentState{ID: id, PlayedAt: make(map[int]time.Time), RotatingPlayedAt: make(map[int]time.Time)}
 	var format, stage string
 	err := q.QueryRow(ctx,
-		`SELECT name, game_type, format, advance_count, stage, version, created_at, archived_at, rounds FROM tournaments WHERE id = $1`, id,
-	).Scan(&st.Name, &st.GameType, &format, &st.AdvanceCount, &stage, &st.Version, &st.CreatedAt, &st.ArchivedAt, &st.Rounds)
+		`SELECT name, game_type, format, advance_count, stage, version, created_at, archived_at, rounds, third_place FROM tournaments WHERE id = $1`, id,
+	).Scan(&st.Name, &st.GameType, &format, &st.AdvanceCount, &stage, &st.Version, &st.CreatedAt, &st.ArchivedAt, &st.Rounds, &st.ThirdPlace)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, notFound("tournament not found")
 	}
@@ -385,7 +401,7 @@ func buildDetail(st *tournamentState) *models.TournamentDetail {
 			ID: st.ID, Name: st.Name, GameType: st.GameType, Format: string(st.Format),
 			AdvanceCount: st.AdvanceCount, Stage: string(st.Stage), Version: st.Version,
 			CreatedAt: st.CreatedAt, EntrantCount: len(st.Entrants), ArchivedAt: st.ArchivedAt,
-			Rounds: st.Rounds,
+			Rounds: st.Rounds, ThirdPlace: st.ThirdPlace,
 		},
 		Entrants:     make([]models.TournamentEntrant, 0, len(st.Entrants)),
 		Matches:      make([]models.TournamentMatch, 0, len(st.Matches)),
@@ -463,8 +479,12 @@ func buildDetail(st *tournamentState) *models.TournamentDetail {
 	switch {
 	case st.Stage == tournament.StageKnockout:
 		if c := tournament.Champion(st.Matches); c != 0 {
-			d.Finished = true
 			d.ChampionEntrantID = &c
+			d.Finished = tournament.AllDecided(st.Matches, tournament.StageKnockout)
+		}
+		if third := tournament.ThirdPlace(st.Matches); third != 0 {
+			d.ThirdPlaceEntrantID = &third
+			d.ThirdPlaceName = names[third]
 		}
 	case st.Format == tournament.FormatRoundRobin && tournament.AllDecided(st.Matches, tournament.StageRoundRobin):
 		d.Finished = true
@@ -693,7 +713,11 @@ func (r *Repository) StartKnockout(ctx context.Context, tournamentID int) (*mode
 		return nil, conflict("finish the round robin first: %s", p.Blocked)
 	}
 
-	if err := insertMatches(ctx, tx, st.ID, tournament.Knockout(p.Qualifiers)); err != nil {
+	bracket := tournament.Knockout(p.Qualifiers)
+	if st.ThirdPlace {
+		bracket = tournament.AddThirdPlace(bracket)
+	}
+	if err := insertMatches(ctx, tx, st.ID, bracket); err != nil {
 		return nil, err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE tournaments SET stage = 'knockout', version = version + 1 WHERE id = $1`, st.ID); err != nil {
