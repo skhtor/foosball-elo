@@ -155,7 +155,7 @@ describe('current round', () => {
     expect(within(dialog).getByRole('button', { name: 'Undo result' })).toBeTruthy()
   })
 
-  it('starts at 0 of n tables saved, and read-only has no Edit action', async () => {
+  it('hides Edit in the spectator view, where progress still shows has no Edit action', async () => {
     const t = rot({
       rotating_matches: [game(1, 1, 0, [0, 3], [1, 2], [7, 5]), game(2, 1, 1, [0, 1], [2, 3])],
       next_rotating_match_ids: [2],
