@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import Navigation from '../Navigation'
 import ErrorBanner from '../components/ErrorBanner'
 import { errorMessage, get, post } from '../api'
-import { FINAL_SIZES, FORMAT_LABELS, defaultTournamentName, suggestedRounds } from './format'
+import { FINAL_SIZES, FORMAT_LABELS, defaultTournamentName } from './format'
+import { MAX_ROUNDS, sitOutNote, suggestedRounds } from './rounds'
 import { suggestBalancedTeams, teamAverage } from './teams'
 import '../tournaments.css'
 
@@ -165,8 +166,8 @@ function NewTournament() {
   const roundsNumber = Number(roundsValue)
   const rotatingProblem = !rotating
     ? ''
-    : !Number.isInteger(roundsNumber) || roundsNumber < 1 || roundsNumber > 15
-      ? 'Choose between 1 and 15 rounds.'
+    : !Number.isInteger(roundsNumber) || roundsNumber < 1 || roundsNumber > MAX_ROUNDS
+      ? `Choose between 1 and ${MAX_ROUNDS} rounds.`
       : finalSize > selected.length
         ? `A final for the top ${finalSize} needs at least ${finalSize} players.`
         : ''
@@ -307,6 +308,14 @@ function NewTournament() {
                     value={roundsValue}
                     onChange={(e) => setRounds(e.target.value)}
                   />
+                  {rounds !== null && String(suggestedRounds(selected.length)) !== roundsValue && selected.length >= 4 && (
+                    <button type="button" className="btn btn-secondary" onClick={() => setRounds(null)}>
+                      Use suggested ({suggestedRounds(selected.length)})
+                    </button>
+                  )}
+                  {sitOutNote(selected.length, roundsNumber) && (
+                    <p className="muted" aria-live="polite">{sitOutNote(selected.length, roundsNumber)}</p>
+                  )}
                   <p className="muted">You can add rounds or end early once it's running.</p>
                 </div>
                 <fieldset>

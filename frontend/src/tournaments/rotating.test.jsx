@@ -327,7 +327,7 @@ describe('setup', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Select all' }))
 
     expect(screen.getByText(/5 selected · 1 table a round, 1 sits out/)).toBeTruthy()
-    expect(screen.getByLabelText('Rounds').value).toBe('5') // one per player
+    expect(screen.getByLabelText('Rounds').value).toBe('5') // 1 sits out a round: fair after 5
     expect(screen.getByLabelText('Knockout final for the top 8').disabled).toBe(true)
     await userEvent.click(screen.getByLabelText('Knockout final for the top 4'))
     await userEvent.clear(screen.getByLabelText('Rounds'))
@@ -355,6 +355,29 @@ describe('setup', () => {
     await userEvent.type(screen.getByLabelText('Rounds'), '0')
     expect(screen.getByText('Choose between 1 and 15 rounds.')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Create tournament' }).disabled).toBe(true)
+  })
+
+  it('suggests fair rounds and says when a choice is uneven', async () => {
+    on('GET', '/players', [200, P])
+    on('GET', '/tournaments', [200, []])
+    setupPage()
+    await userEvent.click(screen.getByLabelText('Rotating partners'))
+    await userEvent.click(screen.getByRole('button', { name: 'Next: players' }))
+    await screen.findByRole('checkbox', { name: /^Ann/ })
+    await userEvent.click(screen.getByRole('button', { name: 'Select all' }))
+    expect(screen.getByText('Fair: everyone sits out once.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Use suggested/ })).toBeNull()
+
+    await userEvent.clear(screen.getByLabelText('Rounds'))
+    await userEvent.type(screen.getByLabelText('Rounds'), '7')
+    expect(screen.getByText('Uneven: 2 players sit out once more than the rest. For an even split, play 5 or 10 or 15 rounds.')).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: 'Use suggested (5)' }))
+    expect(screen.getByLabelText('Rounds').value).toBe('5')
+
+    // 4 players: nobody sits out.
+    await userEvent.click(screen.getByRole('checkbox', { name: /^Eve/ }))
+    expect(screen.getByText('Nobody sits out.')).toBeTruthy()
+    expect(screen.getByLabelText('Rounds').value).toBe('3')
   })
 
   it("selects the last rotating event's players", async () => {
