@@ -30,6 +30,7 @@ function NewTournament() {
   const [advance, setAdvance] = useState(4)
   const [rounds, setRounds] = useState(null) // null: follow the suggestion for the player count
   const [finalSize, setFinalSize] = useState(0) // 0: no final
+  const [thirdPlace, setThirdPlace] = useState(false)
 
   const [selected, setSelected] = useState([]) // player ids, in the order picked
   const [search, setSearch] = useState('')
@@ -163,6 +164,14 @@ function NewTournament() {
       ? `Between 2 and ${Math.max(2, teams.length)} teams can go through.`
       : ''
   const teamsProblem = isDoubles && unpaired.length > 0 ? 'Pair everyone before creating the tournament.' : ''
+  // Teams in the knockout, for the match for 3rd place (needs semifinals: 4+).
+  const knockoutTeams =
+    format === 'knockout' ? teams.length : format === 'round_robin_knockout' ? advance : rotating ? finalSize / 2 : 0
+  const offersThirdPlace = format === 'knockout' || format === 'round_robin_knockout' || (rotating && finalSize >= 8)
+  const wantsThirdPlace = thirdPlace && offersThirdPlace
+  const thirdPlaceProblem =
+    wantsThirdPlace && knockoutTeams < 4 ? 'A match for 3rd place needs at least 4 teams in the knockout.' : ''
+  const knockoutProblem = advanceProblem || thirdPlaceProblem
   const roundsNumber = Number(roundsValue)
   const rotatingProblem = !rotating
     ? ''
@@ -181,6 +190,7 @@ function NewTournament() {
         : { name, game_type: gameType, format, teams }
       if (format === 'round_robin_knockout') body.advance_count = advance
       if (rotating && finalSize) body.advance_count = finalSize
+      if (wantsThirdPlace) body.third_place = true
       const t = await post('/tournaments', body)
       localStorage.setItem(LAST_FORMAT_KEY, format)
       localStorage.setItem(LAST_TYPE_KEY, gameType)
@@ -235,6 +245,13 @@ function NewTournament() {
 
             {rotating && (
               <p className="muted">Doubles, with a new partner every round. Everyone is ranked on their own.</p>
+            )}
+
+            {(format === 'knockout' || format === 'round_robin_knockout') && (
+              <label className="choice">
+                <input type="checkbox" checked={thirdPlace} onChange={(e) => setThirdPlace(e.target.checked)} />
+                Play a match for 3rd place (the semifinal losers)
+              </label>
             )}
 
             {format === 'round_robin_knockout' && (
@@ -336,6 +353,12 @@ function NewTournament() {
                     </label>
                   ))}
                   <p className="muted">Final teams are 1st + 4th and 2nd + 3rd in each group of four.</p>
+                  {finalSize >= 8 && (
+                    <label className="choice">
+                      <input type="checkbox" checked={thirdPlace} onChange={(e) => setThirdPlace(e.target.checked)} />
+                      Play a match for 3rd place (the semifinal losers)
+                    </label>
+                  )}
                 </fieldset>
               </div>
             )}
@@ -355,15 +378,15 @@ function NewTournament() {
                 <button
                   type="button"
                   className="btn btn-primary"
-                  disabled={!!playersProblem || !!advanceProblem || !!rotatingProblem || busy}
+                  disabled={!!playersProblem || !!knockoutProblem || !!rotatingProblem || busy}
                   onClick={create}
                 >
                   Create tournament
                 </button>
               )}
             </div>
-            {(playersProblem || (!isDoubles && (advanceProblem || rotatingProblem))) && (
-              <p className="muted">{playersProblem || advanceProblem || rotatingProblem}</p>
+            {(playersProblem || (!isDoubles && (knockoutProblem || rotatingProblem))) && (
+              <p className="muted">{playersProblem || knockoutProblem || rotatingProblem}</p>
             )}
           </section>
         )}
@@ -426,13 +449,13 @@ function NewTournament() {
               <button
                 type="button"
                 className="btn btn-primary"
-                disabled={!!teamsProblem || pairs.length < 2 || !!advanceProblem || busy}
+                disabled={!!teamsProblem || pairs.length < 2 || !!knockoutProblem || busy}
                 onClick={create}
               >
                 Create tournament
               </button>
             </div>
-            {(teamsProblem || advanceProblem) && <p className="muted">{teamsProblem || advanceProblem}</p>}
+            {(teamsProblem || knockoutProblem) && <p className="muted">{teamsProblem || knockoutProblem}</p>}
           </section>
         )}
       </main>

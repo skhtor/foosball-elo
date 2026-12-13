@@ -108,7 +108,10 @@ towards ratings.
 
 - `GET /api/tournaments` - List tournaments, unfinished first (`?include_archived=true` for archived ones too)
 - `POST /api/tournaments` - Create: `{"name", "game_type", "format", "advance_count", "teams": [[player ids], ...]}`.
-  Knockout seeds by current rating; round robin keeps the order given. For `rotating_partners`
+  Knockout seeds by current rating; round robin keeps the order given. Add `"third_place": true`
+  for a match for 3rd place between the semifinal losers (needs 4+ teams in the knockout; for
+  rotating partners, a final for the top 8 or 16). The tournament is finished once the final and
+  the 3rd place match are both played; `third_place_name` is its winner. For `rotating_partners`
   send `{"name", "game_type": "doubles", "format": "rotating_partners", "players": [ids], "rounds": 1-15}`
   and optionally `"advance_count": 4|8|16` for a final. Players are seeded by rating.
 - `GET /api/tournaments/{id}` - Entrants, matches, round robin table, `next_match_ids`, and a

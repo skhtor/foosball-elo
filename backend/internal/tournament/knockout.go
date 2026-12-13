@@ -76,20 +76,84 @@ func next(ms []Match, i int) (int, bool) {
 	return find(ms, StageKnockout, m.Round+1, m.Slot/2), m.Slot%2 == 0
 }
 
-// Advance puts the winner of knockout match i into its next match.
+// Advance puts the winner of knockout match i into its next match, and the
+// loser of a semifinal into the match for 3rd place when there is one.
 func Advance(ms []Match, i int) {
 	if ms[i].Stage != StageKnockout || ms[i].Winner == 0 {
 		return
+	}
+	if t, sideA := thirdPlaceSlot(ms, i); t >= 0 {
+		setSide(&ms[t], sideA, loser(ms[i]))
 	}
 	j, sideA := next(ms, i)
 	if j < 0 {
 		return
 	}
+	setSide(&ms[j], sideA, ms[i].Winner)
+}
+
+func setSide(m *Match, sideA bool, entrant int) {
 	if sideA {
-		ms[j].A = ms[i].Winner
+		m.A = entrant
 	} else {
-		ms[j].B = ms[i].Winner
+		m.B = entrant
 	}
+}
+
+func loser(m Match) int {
+	if m.Winner == m.A {
+		return m.B
+	}
+	return m.A
+}
+
+// --- match for 3rd place ---
+//
+// The two semifinal losers play for 3rd. The match sits in the final round
+// at slot 1 (the final is slot 0): semifinal 1's loser is side A, semifinal
+// 2's side B.
+//
+//	SF1 ─┬─ winner ─> Final (round R, slot 0)
+//	     └─ loser  ─> 3rd place (round R, slot 1), side A
+//	SF2 ─┬─ winner ─> Final
+//	     └─ loser  ─> 3rd place, side B
+
+// MinThirdPlaceEntrants is the smallest knockout with two semifinals.
+const MinThirdPlaceEntrants = 4
+
+// AddThirdPlace adds the match for 3rd place to a bracket that has
+// semifinals. It does nothing for smaller brackets.
+func AddThirdPlace(ms []Match) []Match {
+	r := Rounds(ms)
+	if r < 2 || find(ms, StageKnockout, r, 1) >= 0 {
+		return ms
+	}
+	return append(ms, Match{Stage: StageKnockout, Round: r, Slot: 1})
+}
+
+// IsThirdPlace reports whether m is the match for 3rd place.
+func IsThirdPlace(m Match, knockoutRounds int) bool {
+	return m.Stage == StageKnockout && m.Round == knockoutRounds && m.Slot == 1
+}
+
+// ThirdPlace returns the winner of the match for 3rd place, or 0.
+func ThirdPlace(ms []Match) int {
+	if i := find(ms, StageKnockout, Rounds(ms), 1); i >= 0 {
+		return ms[i].Winner
+	}
+	return 0
+}
+
+// thirdPlaceSlot returns the index of the match for 3rd place and the side
+// match i's loser takes, or -1 when match i is not a semifinal or there is no
+// such match.
+func thirdPlaceSlot(ms []Match, i int) (int, bool) {
+	r := Rounds(ms)
+	m := ms[i]
+	if m.Stage != StageKnockout || m.Round != r-1 {
+		return -1, false
+	}
+	return find(ms, StageKnockout, r, 1), m.Slot == 0
 }
 
 // Unwind removes match i's winner from every later round. Match i itself is
@@ -106,8 +170,35 @@ func Unwind(ms []Match, i int) []int {
 		return nil
 	}
 	var cleared []int
+	unwindLoser(ms, i, &cleared)
 	unwind(ms, i, ms[i].Winner, &cleared)
 	return cleared
+}
+
+// unwindLoser takes semifinal i's loser out of the match for 3rd place, and
+// clears that match's result if it was played.
+func unwindLoser(ms []Match, i int, cleared *[]int) {
+	t, sideA := thirdPlaceSlot(ms, i)
+	if t < 0 || ms[i].Winner == 0 {
+		return
+	}
+	l := loser(ms[i])
+	if (sideA && ms[t].A != l) || (!sideA && ms[t].B != l) {
+		return
+	}
+	setSide(&ms[t], sideA, 0)
+	clearResult(ms, t, cleared)
+}
+
+func clearResult(ms []Match, j int, cleared *[]int) {
+	if ms[j].Winner == 0 {
+		return
+	}
+	ms[j].Winner = 0
+	ms[j].GameID = 0
+	ms[j].ScoreA, ms[j].ScoreB = 0, 0
+	ms[j].ScoreRecorded = false
+	*cleared = append(*cleared, j)
 }
 
 func unwind(ms []Match, i, entrant int, cleared *[]int) {
@@ -118,22 +209,18 @@ func unwind(ms []Match, i, entrant int, cleared *[]int) {
 	if j < 0 {
 		return
 	}
-	if sideA && ms[j].A == entrant {
-		ms[j].A = 0
-	} else if !sideA && ms[j].B == entrant {
-		ms[j].B = 0
-	} else {
+	if (sideA && ms[j].A != entrant) || (!sideA && ms[j].B != entrant) {
 		return // the entrant never reached this match
 	}
+	// While both sides are still known: j may be a semifinal, so its loser
+	// leaves the 3rd place match.
+	unwindLoser(ms, j, cleared)
+	setSide(&ms[j], sideA, 0)
 	if ms[j].Winner == 0 {
 		return
 	}
 	w := ms[j].Winner
-	ms[j].Winner = 0
-	ms[j].GameID = 0
-	ms[j].ScoreA, ms[j].ScoreB = 0, 0
-	ms[j].ScoreRecorded = false
-	*cleared = append(*cleared, j)
+	clearResult(ms, j, cleared)
 	unwind(ms, j, w, cleared)
 }
 
@@ -164,6 +251,9 @@ func Champion(ms []Match) int {
 func Label(m Match, knockoutRounds int) string {
 	if m.Stage == StageRoundRobin {
 		return fmt.Sprintf("Round %d, match %d", m.Round, m.Slot+1)
+	}
+	if IsThirdPlace(m, knockoutRounds) {
+		return "Match for 3rd place"
 	}
 	switch knockoutRounds - m.Round {
 	case 0:
