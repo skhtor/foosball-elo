@@ -18,18 +18,6 @@ type CreateTournamentRequest struct {
 	// (seeded by rating) and the planned number of rounds (1 to 15).
 	Players []int `json:"players"`
 	Rounds  *int  `json:"rounds"`
-	// GameMinutes is the optional time limit per game, 1 to 60. Any format.
-	GameMinutes *int `json:"game_minutes"`
-}
-
-// SetGameMinutesRequest changes or removes (null) the time limit per game.
-type SetGameMinutesRequest struct {
-	Minutes *int `json:"minutes"`
-}
-
-// ClockRequest controls a game's clock: start, pause, resume or reset.
-type ClockRequest struct {
-	Action string `json:"action"`
 }
 
 // LiveScoreRequest adds 1 to (delta 1) or takes 1 from (delta -1) a team's
@@ -37,16 +25,6 @@ type ClockRequest struct {
 type LiveScoreRequest struct {
 	Team  string `json:"team"`
 	Delta int    `json:"delta"`
-}
-
-// MatchClock is a game's clock. ElapsedMS is the playing time (pauses left
-// out) at the detail's server_time; while Running, it keeps growing.
-type MatchClock struct {
-	StartedAt time.Time  `json:"started_at"`
-	PausedAt  *time.Time `json:"paused_at"`
-	PausedMS  int64      `json:"paused_ms"`
-	ElapsedMS int64      `json:"elapsed_ms"`
-	Running   bool       `json:"running"`
 }
 
 // RotatingResultRequest records or corrects a rotating partners game. Both
@@ -87,8 +65,6 @@ type Tournament struct {
 	ChampionPlayerID *int `json:"champion_player_id"`
 	// Rounds is the planned number of rounds (rotating_partners only).
 	Rounds *int `json:"rounds"`
-	// GameMinutes is the time limit per game, or null for none.
-	GameMinutes *int `json:"game_minutes"`
 	// ArchivedAt is set when the tournament is archived: hidden from the main
 	// list and read-only, with its games still counting towards ratings.
 	ArchivedAt *time.Time `json:"archived_at"`
@@ -118,10 +94,6 @@ type TournamentDetail struct {
 	NextRotatingMatchIDs []int `json:"next_rotating_match_ids"`
 	// FinalPreview is set for rotating events with a final, before it starts.
 	FinalPreview *FinalPreview `json:"final_preview"`
-
-	// ServerTime is when this detail was built. Clients compare it with their
-	// own clock to show game clocks in step with everyone else.
-	ServerTime time.Time `json:"server_time"`
 }
 
 type RosterPlayer struct {
@@ -142,10 +114,9 @@ type RotatingMatch struct {
 	ScoreA   *int            `json:"score_a"`
 	ScoreB   *int            `json:"score_b"`
 	PlayedAt *time.Time      `json:"played_at"`
-	// Clock and live score, as for TournamentMatch.
-	Clock      *MatchClock `json:"clock"`
-	LiveScoreA int         `json:"live_score_a"`
-	LiveScoreB int         `json:"live_score_b"`
+	// Live goal tally, as for TournamentMatch.
+	LiveScoreA int `json:"live_score_a"`
+	LiveScoreB int `json:"live_score_b"`
 }
 
 // PlayerStanding is one row of the rotating partners table, best first.
@@ -212,11 +183,10 @@ type TournamentMatch struct {
 	ScoreB        *int       `json:"score_b"`
 	ScoreRecorded bool       `json:"score_recorded"`
 	PlayedAt      *time.Time `json:"played_at"`
-	// Clock is set once the game's clock has been started. LiveScoreA and
-	// LiveScoreB are the running tally. Both reset when a result is entered.
-	Clock      *MatchClock `json:"clock"`
-	LiveScoreA int         `json:"live_score_a"`
-	LiveScoreB int         `json:"live_score_b"`
+	// LiveScoreA and LiveScoreB are the running goal tally while the game is
+	// played. They reset when a result is entered or undone.
+	LiveScoreA int `json:"live_score_a"`
+	LiveScoreB int `json:"live_score_b"`
 }
 
 type TournamentStanding struct {

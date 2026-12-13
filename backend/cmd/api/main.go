@@ -105,10 +105,7 @@ func main() {
 		r.Post("/tournaments/{id}/rotating/{matchID}/result", handler.RecordRotatingResult)
 		r.Put("/tournaments/{id}/rotating/{matchID}/result", handler.CorrectRotatingResult)
 		r.Delete("/tournaments/{id}/rotating/{matchID}/result", handler.UndoRotatingResult)
-		r.Put("/tournaments/{id}/game-minutes", handler.SetGameMinutes)
-		r.Post("/tournaments/{id}/matches/{matchID}/clock", handler.MatchClock)
 		r.Post("/tournaments/{id}/matches/{matchID}/live-score", handler.MatchLiveScore)
-		r.Post("/tournaments/{id}/rotating/{matchID}/clock", handler.RotatingClock)
 		r.Post("/tournaments/{id}/rotating/{matchID}/live-score", handler.RotatingLiveScore)
 	})
 
