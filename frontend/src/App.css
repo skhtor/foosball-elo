@@ -637,6 +637,11 @@ tbody th {
   gap: calc(var(--step) * 3);
 }
 
+.score-pair input {
+  width: 100%;
+  min-width: 0;
+}
+
 .score-preview {
   min-height: 1.5em;
   font-weight: 600;
