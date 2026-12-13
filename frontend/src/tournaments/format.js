@@ -64,6 +64,74 @@ export function stageText(t) {
   return t.stage === 'knockout' ? 'Knockout' : 'Round robin'
 }
 
+const FORMAT_WORDS = {
+  knockout: 'knockout',
+  round_robin: 'round robin',
+  round_robin_knockout: 'round robin then knockout',
+  rotating_partners: 'rotating partners',
+}
+
+// "Doubles, round robin then knockout": game type and format, written once.
+export function formatLine(t) {
+  return `${t.game_type === 'doubles' ? 'Doubles' : 'Singles'}, ${FORMAT_WORDS[t.format] || t.format}`
+}
+
+const isThirdPlaceMatch = (t, m) => Boolean(t.third_place) && m.stage === 'knockout' && m.slot === 1 && m.round === knockoutRounds(t)
+
+// Where the tournament stands, for the line under the title.
+//   round robin: "Round robin · 3 of 12 matches played"
+//   knockout:    "Knockout · Semifinals"
+//   rotating:    "Round 3 of 15", then "Final"
+//   finished:    "Finished"
+export function stageLine(t) {
+  if (t.finished) return 'Finished'
+  if (t.stage === 'rotating') return `Round ${t.current_round || 1} of ${t.rounds}`
+  if (isRotating(t)) return 'Final'
+  const matches = (t.matches || []).filter((m) => !m.bye)
+  if (t.stage === 'knockout') {
+    const open = matches.filter((m) => m.stage === 'knockout' && !m.winner)
+    if (open.length === 0) return 'Knockout'
+    const round = Math.min(...open.map((m) => m.round))
+    const inRound = open.filter((m) => m.round === round)
+    const label = inRound.every((m) => isThirdPlaceMatch(t, m)) ? 'Match for 3rd place' : roundTitle(round, knockoutRounds(t))
+    return `Knockout · ${label}`
+  }
+  const rr = matches.filter((m) => m.stage === 'round_robin')
+  return `Round robin · ${rr.filter((m) => m.winner).length} of ${rr.length} matches played`
+}
+
+// Who stands on the podium once a tournament is finished: [{ place, name, score }].
+// Knockout (and a rotating final): champion, runner-up and, only when the match
+// for 3rd place was played, 3rd. Round robin and rotating without a final: the
+// top 3 of the final table. "score" is "10–7" (winner first) when it was recorded.
+export function podiumPlaces(t) {
+  if (!t?.finished) return []
+  if (t.stage === 'knockout') {
+    const names = namesById(t)
+    const last = knockoutRounds(t)
+    const ko = (t.matches || []).filter((m) => m.stage === 'knockout')
+    const score = (m) => {
+      if (!m || !m.score_recorded) return ''
+      const aWon = m.winner === m.entrant_a
+      return `${aWon ? m.score_a : m.score_b}–${aWon ? m.score_b : m.score_a}`
+    }
+    const final = ko.find((m) => m.round === last && !isThirdPlaceMatch(t, m))
+    const out = []
+    if (t.champion_name) out.push({ place: 1, name: t.champion_name, score: score(final) })
+    if (final?.winner) {
+      const loser = final.winner === final.entrant_a ? final.entrant_b : final.entrant_a
+      if (names[loser]) out.push({ place: 2, name: names[loser], score: '' })
+    }
+    const third = ko.find((m) => isThirdPlaceMatch(t, m))
+    if (t.third_place_name && third?.winner) out.push({ place: 3, name: t.third_place_name, score: score(third) })
+    return out
+  }
+  const rows = isRotating(t)
+    ? (t.player_standings || []).map((r) => ({ rank: r.rank, name: r.name }))
+    : (t.standings || []).map((r) => ({ rank: r.rank, name: namesById(t)[r.entrant_id] }))
+  return rows.filter((r) => r.rank <= 3).slice(0, 3).map((r) => ({ place: r.rank, name: r.name, score: '' }))
+}
+
 // "Ann + Ben" for a rotating partners team.
 export const teamName = (players) => (players || []).map((p) => p.name).join(' + ')
 
