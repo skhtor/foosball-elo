@@ -54,17 +54,22 @@ Shared styles are in `frontend/src/App.css`; tournament-only styles in `tourname
 - **Banner** (`ErrorBanner`), **Modal** (focus trap, Escape, focus return), **ConfirmDialog**
   (alertdialog, safe action focused), **Toast** (8s, pauses on hover/focus), **UnlockDialog**.
 - **Disclosure**: `components/Disclosure.jsx`. A full-width button row (44px, `aria-expanded`, `aria-controls`) with a CSS chevron that shows or hides a panel. Controlled with `open`/`onToggle` or uncontrolled with `defaultOpen`. Use it for secondary content: extra matches, the Manage card, saved rotating tables.
-- **Live status**: a muted "Live" / "Reconnecting..." line on tournament pages (`aria-live`); the
-  page keeps its content while reconnecting.
+- **Live status**: a dot and "Live" (or muted "Reconnecting...") beside the stage line on unfinished tournament pages (`aria-live`); the
+  page keeps its content while reconnecting. A finished tournament shows neither.
 - **Stats**: `.stat-grid` of `dt`/`dd` cards; recent form as W/L badges with text for screen readers.
 - **Game history row**: meta line, then both teams with rating changes and the score between them (games saved before scores were required show no score); winners bold and marked "✓ Won".
 - **Games page score fields**: each team block holds its own score field ("Ann + Ben score") under the player pickers; there is no winner choice. Record game stays enabled, and a problem shows under the fields with focus moved to the first thing to fix. A saved game shows a toast with Undo; correcting a game uses `ResultDialog`.
 - **Tournament result entry**: the "Next up" card holds the score form (two labelled score fields, a "<winner> win 10–7" preview, one "Save result"); the higher score wins, and every game type works the same way. Keyed by match, so typed scores reset with a note if the match changes. After a save a toast reads "Ann beat Ben, 10–7." with Undo. Past results open the shared result dialog (prefilled, with Undo). Rotating tables use the same form with "Save table N"; saved tables collapse to one line with "✓ Saved" and Edit. "Also this round" lists two matches, the rest sit under "Show N more".
+- **Tournament header**: title, then a left-aligned stage line (`stageLine` in `tournaments/format.js`: "Round robin · 3 of 12 matches played", "Knockout · Semifinals", "Round 3 of 15", "Finished"), then one muted line for game type and format ("Doubles, round robin then knockout"). No champion in the header.
+- **Result podium**: replaces the Champion card when finished. Felt top border, Barlow display type, 1st large, 2nd, and 3rd only when a match for 3rd place was played (or from the top 3 of a round robin or rotating table). A recorded final score shows as "10–7", winner first. Empty places are never drawn.
+- **Manage tournament**: a `Disclosure` holding rounds, Archive and Delete. Closed while live, open once finished or archived.
+- **Standings empty state**: until someone has played, a plain list of teams or players with one muted line ("Rankings start after the first match."), no ranks and no cut line. The `#` header and rank cells share the left-aligned `.rank` column.
 - **Tournament**: "Next up" card, match box, round pager (phone), bracket tree (tablet and up),
   standings table with a cut line, checklist row, team chip, and a muted "avg N" rating on each
   doubles team during setup.
 
 ## Layouts
+- Tournament page, every width: header, result podium (when finished), Next up, tabs, then the Manage disclosure last.
 - Phone (under 600px): one column, "Next up" card on top, full-width stacked score fields, sticky setup footer.
 - Tablet (600-1000px): two columns, Next up and Table left, Bracket right.
 - Desktop / TV (over 1000px): bracket full width, "Next up" strip on top. Public build shows a read-only spectator view with larger type.
