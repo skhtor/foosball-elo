@@ -28,7 +28,9 @@ Defined in `frontend/src/tokens.css`. Keep that file and this table in step.
 Measured contrast (WCAG AA needs 4.5:1 for text): ink on paper 15.5, muted on paper 5.9,
 white on felt 6.1, felt on white 6.1, loss on white 7.7, link on white 8.5, danger on white 6.5.
 
-Fonts load from Google Fonts with `display=swap` (see `index.html`). Self-hosting them is in TODOS.md.
+Fonts are self-hosted from `frontend/public/fonts/` (Latin subset, WOFF2, `font-display: swap`) and
+declared in `src/fonts.css`. Source Sans 3 is one variable font file covering weights 400-700. Both
+families are under the SIL OFL 1.1; the licence texts sit next to the fonts.
 Scores and ranks use tabular numerals. Body text is 16px; inputs are 16px so phones don't zoom.
 
 ## Rules

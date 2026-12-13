@@ -1,3 +1,4 @@
+@import "./fonts.css";
 /* Design tokens. DESIGN.md is the source of truth; keep the two in step. */
 :root {
   --felt: #1f6f4a;      /* the one accent: foosball-table green */
