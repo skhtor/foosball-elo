@@ -208,8 +208,8 @@ func (h *Handler) UpdateGame(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Team1Score int `json:"team1_score"`
-		Team2Score int `json:"team2_score"`
+		Team1Score *int `json:"team1_score"`
+		Team2Score *int `json:"team2_score"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return

@@ -35,8 +35,8 @@ type SetRoundsRequest struct {
 	Rounds int `json:"rounds"`
 }
 
-// MatchResultRequest records or corrects a result. Scores are optional; send
-// both or neither. With neither, the game is stored as 10-0 to the winner.
+// MatchResultRequest records or corrects a result. Both scores are required
+// and the winner must have the higher score.
 type MatchResultRequest struct {
 	WinnerEntrantID int  `json:"winner_entrant_id"`
 	ScoreA          *int `json:"score_a"`

@@ -8,9 +8,19 @@ import (
 	"github.com/sassoonkuyumcian/foosball-elo/internal/elo"
 	"github.com/sassoonkuyumcian/foosball-elo/internal/models"
 	"github.com/sassoonkuyumcian/foosball-elo/internal/repository"
+	"github.com/sassoonkuyumcian/foosball-elo/internal/testdb"
 )
 
 func intp(n int) *int { return &n }
+
+// winResult is a complete result for m: the winner gets 10, the other team 0.
+func winResult(m models.TournamentMatch, winner int) models.MatchResultRequest {
+	req := models.MatchResultRequest{WinnerEntrantID: winner, ScoreA: intp(0), ScoreB: intp(10)}
+	if m.EntrantA != nil && winner == *m.EntrantA {
+		req.ScoreA, req.ScoreB = intp(10), intp(0)
+	}
+	return req
+}
 
 func singlesTeams(ids []int) [][]int {
 	out := make([][]int, len(ids))
@@ -59,7 +69,7 @@ func record(t *testing.T, repo *repository.Repository, d *models.TournamentDetai
 	if aWins {
 		w = *m.EntrantA
 	}
-	out, err := repo.RecordResult(context.Background(), d.ID, matchID, models.MatchResultRequest{WinnerEntrantID: w})
+	out, err := repo.RecordResult(context.Background(), d.ID, matchID, winResult(m, w))
 	if err != nil {
 		t.Fatalf("record %s: %v", m.Label, err)
 	}
@@ -155,7 +165,7 @@ func TestRoundRobinThenKnockoutFullEvent(t *testing.T) {
 		t.Fatal("round robin of a combined event is not the end")
 	}
 	for _, s := range d.Standings {
-		if s.Played != 4 || s.Wins+s.Losses != 4 || s.Unscored != 4 {
+		if s.Played != 4 || s.Wins+s.Losses != 4 || s.Unscored != 0 {
 			t.Fatalf("standing = %+v", s)
 		}
 	}
@@ -188,7 +198,7 @@ func TestRoundRobinThenKnockoutFullEvent(t *testing.T) {
 	if rrMatch.Stage != "round_robin" {
 		t.Fatalf("first match stage = %s", rrMatch.Stage)
 	}
-	if _, err := repo.CorrectResult(ctx, d.ID, rrMatch.ID, models.MatchResultRequest{WinnerEntrantID: *rrMatch.Winner}, repository.ResultOptions{}); !errors.Is(err, repository.ErrConflict) {
+	if _, err := repo.CorrectResult(ctx, d.ID, rrMatch.ID, winResult(rrMatch, *rrMatch.Winner), repository.ResultOptions{}); !errors.Is(err, repository.ErrConflict) {
 		t.Fatalf("correct locked round robin: err = %v", err)
 	}
 
@@ -244,7 +254,7 @@ func TestKnockoutFormatSeedsByRatingAndGivesByes(t *testing.T) {
 	// The bye can't be played or undone.
 	for _, m := range d.Matches {
 		if m.Bye {
-			if _, err := repo.RecordResult(context.Background(), d.ID, m.ID, models.MatchResultRequest{WinnerEntrantID: *m.EntrantA}); !errors.Is(err, repository.ErrInvalid) {
+			if _, err := repo.RecordResult(context.Background(), d.ID, m.ID, winResult(m, *m.EntrantA)); !errors.Is(err, repository.ErrInvalid) {
 				t.Fatalf("record bye: err = %v", err)
 			}
 			if _, err := repo.UndoResult(context.Background(), d.ID, m.ID, repository.ResultOptions{}); !errors.Is(err, repository.ErrInvalid) {
@@ -293,12 +303,12 @@ func TestRecordResultValidation(t *testing.T) {
 		req     models.MatchResultRequest
 		want    error
 	}{
-		{"winner not in match", sf1.ID, models.MatchResultRequest{WinnerEntrantID: *matchByLabel(t, d, "Semifinal 2").EntrantA}, repository.ErrInvalid},
+		{"winner not in match", sf1.ID, winResult(sf1, *matchByLabel(t, d, "Semifinal 2").EntrantA), repository.ErrInvalid},
 		{"one score only", sf1.ID, models.MatchResultRequest{WinnerEntrantID: a, ScoreA: intp(10)}, repository.ErrInvalid},
 		{"winner has lower score", sf1.ID, models.MatchResultRequest{WinnerEntrantID: a, ScoreA: intp(3), ScoreB: intp(10)}, repository.ErrInvalid},
 		{"tied score", sf1.ID, models.MatchResultRequest{WinnerEntrantID: a, ScoreA: intp(5), ScoreB: intp(5)}, repository.ErrInvalid},
-		{"final waits for semis", final.ID, models.MatchResultRequest{WinnerEntrantID: 1}, repository.ErrConflict},
-		{"unknown match", 99999, models.MatchResultRequest{WinnerEntrantID: a}, repository.ErrNotFound},
+		{"final waits for semis", final.ID, winResult(final, 1), repository.ErrConflict},
+		{"unknown match", 99999, winResult(sf1, a), repository.ErrNotFound},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -307,7 +317,7 @@ func TestRecordResultValidation(t *testing.T) {
 			}
 		})
 	}
-	if _, err := repo.RecordResult(ctx, 99999, sf1.ID, models.MatchResultRequest{WinnerEntrantID: a}); !errors.Is(err, repository.ErrNotFound) {
+	if _, err := repo.RecordResult(ctx, 99999, sf1.ID, winResult(sf1, a)); !errors.Is(err, repository.ErrNotFound) {
 		t.Fatalf("unknown tournament: err = %v", err)
 	}
 
@@ -319,7 +329,7 @@ func TestRecordResultValidation(t *testing.T) {
 	if !got.ScoreRecorded || *got.ScoreA != 10 || *got.ScoreB != 7 || got.PlayedAt == nil {
 		t.Fatalf("recorded match = %+v", got)
 	}
-	if _, err := repo.RecordResult(ctx, d.ID, sf1.ID, models.MatchResultRequest{WinnerEntrantID: a}); !errors.Is(err, repository.ErrConflict) {
+	if _, err := repo.RecordResult(ctx, d.ID, sf1.ID, winResult(sf1, a)); !errors.Is(err, repository.ErrConflict) {
 		t.Fatalf("record twice: err = %v", err)
 	}
 	if countGames(t, repo) != 1 {
@@ -359,7 +369,7 @@ func TestCorrectWinnerCascadesWithPreviewAndConfirm(t *testing.T) {
 	d = playAll(t, repo, d)
 	sf1, final := matchByLabel(t, d, "Semifinal 1"), matchByLabel(t, d, "Final")
 	newWinner := *sf1.EntrantB
-	req := models.MatchResultRequest{WinnerEntrantID: newWinner}
+	req := winResult(sf1, newWinner)
 	versionBefore := d.Version
 
 	preview, err := repo.CorrectResult(ctx, d.ID, sf1.ID, req, repository.ResultOptions{Preview: true})
@@ -452,7 +462,7 @@ func TestRoundRobinWinnerChangeHasNoCascade(t *testing.T) {
 	d := createTournament(t, repo, models.CreateTournamentRequest{Name: "RR", GameType: "singles", Format: "round_robin", Teams: singlesTeams(ids)})
 	d = playAll(t, repo, d)
 	m := d.Matches[0]
-	change, err := repo.CorrectResult(ctx, d.ID, m.ID, models.MatchResultRequest{WinnerEntrantID: *m.EntrantB}, repository.ResultOptions{})
+	change, err := repo.CorrectResult(ctx, d.ID, m.ID, winResult(m, *m.EntrantB), repository.ResultOptions{})
 	if err != nil || !change.Applied || len(change.Undone) != 0 {
 		t.Fatalf("change = %+v err %v", change, err)
 	}
@@ -477,7 +487,7 @@ func TestTieForLastPlaceBlocksKnockout(t *testing.T) {
 	}
 	for _, m := range d.Matches {
 		var err error
-		if d, err = repo.RecordResult(ctx, d.ID, m.ID, models.MatchResultRequest{WinnerEntrantID: winnerOf(m)}); err != nil {
+		if d, err = repo.RecordResult(ctx, d.ID, m.ID, winResult(m, winnerOf(m))); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -526,7 +536,7 @@ func TestTournamentGamesCannotBeChangedFromGameHistory(t *testing.T) {
 	d = playAll(t, repo, d)
 	gameID := *d.Matches[0].GameID
 
-	if err := repo.UpdateGame(ctx, gameID, 0, 10); !errors.Is(err, repository.ErrConflict) {
+	if err := repo.UpdateGame(ctx, gameID, intp(0), intp(10)); !errors.Is(err, repository.ErrConflict) {
 		t.Fatalf("update: err = %v", err)
 	}
 	if err := repo.DeleteGame(ctx, gameID); !errors.Is(err, repository.ErrConflict) {
@@ -695,10 +705,10 @@ func TestArchivedTournamentIsReadOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := repo.RecordResult(ctx, d.ID, open.ID, models.MatchResultRequest{WinnerEntrantID: *open.EntrantA}); !errors.Is(err, repository.ErrConflict) {
+	if _, err := repo.RecordResult(ctx, d.ID, open.ID, winResult(open, *open.EntrantA)); !errors.Is(err, repository.ErrConflict) {
 		t.Fatalf("record: err = %v", err)
 	}
-	if _, err := repo.CorrectResult(ctx, d.ID, played.ID, models.MatchResultRequest{WinnerEntrantID: *played.Winner}, repository.ResultOptions{}); !errors.Is(err, repository.ErrConflict) {
+	if _, err := repo.CorrectResult(ctx, d.ID, played.ID, winResult(played, *played.Winner), repository.ResultOptions{}); !errors.Is(err, repository.ErrConflict) {
 		t.Fatalf("correct: err = %v", err)
 	}
 	if _, err := repo.UndoResult(ctx, d.ID, played.ID, repository.ResultOptions{}); !errors.Is(err, repository.ErrConflict) {
@@ -719,4 +729,62 @@ func TestArchivedTournamentIsReadOnly(t *testing.T) {
 		t.Fatal("delete must remove the games")
 	}
 	assertRatingsMatchReplay(t, repo, ids)
+}
+
+func gameRecorded(t *testing.T, repo *repository.Repository, gameID int) bool {
+	t.Helper()
+	games, err := repo.ListGames(context.Background(), repository.ListGamesOptions{Limit: 200})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range games {
+		if g.ID == gameID {
+			return g.ScoreRecorded
+		}
+	}
+	t.Fatalf("game %d not found", gameID)
+	return false
+}
+
+func TestTournamentResultsRequireScores(t *testing.T) {
+	pool := testdb.New(t)
+	repo, ctx := repository.New(pool), context.Background()
+	ids := addPlayers(t, repo, 4)
+	d := createTournament(t, repo, models.CreateTournamentRequest{Name: "X", GameType: "singles", Format: "knockout", Teams: singlesTeams(ids)})
+	sf1 := matchByLabel(t, d, "Semifinal 1")
+	winnerOnly := models.MatchResultRequest{WinnerEntrantID: *sf1.EntrantA}
+
+	if _, err := repo.RecordResult(ctx, d.ID, sf1.ID, winnerOnly); !errors.Is(err, repository.ErrInvalid) {
+		t.Fatalf("record winner only: err = %v, want ErrInvalid", err)
+	}
+	if countGames(t, repo) != 0 {
+		t.Fatal("a rejected result must not create a game")
+	}
+
+	d, err := repo.RecordResult(ctx, d.ID, sf1.ID, winResult(sf1, *sf1.EntrantA))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sf1 = matchByID(t, d, sf1.ID)
+	if !gameRecorded(t, repo, *sf1.GameID) {
+		t.Fatal("recorded game: score_recorded = false, want true")
+	}
+
+	if _, err := repo.CorrectResult(ctx, d.ID, sf1.ID, winnerOnly, repository.ResultOptions{}); !errors.Is(err, repository.ErrInvalid) {
+		t.Fatalf("correct winner only: err = %v, want ErrInvalid", err)
+	}
+
+	// A legacy game (flag false) is flipped by a correction with scores.
+	if _, err := pool.Exec(ctx, `UPDATE games SET score_recorded = FALSE WHERE id = $1`, *sf1.GameID); err != nil {
+		t.Fatal(err)
+	}
+	if gameRecorded(t, repo, *sf1.GameID) {
+		t.Fatal("setup: flag should be false")
+	}
+	if _, err := repo.CorrectResult(ctx, d.ID, sf1.ID, winResult(sf1, *sf1.EntrantA), repository.ResultOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if !gameRecorded(t, repo, *sf1.GameID) {
+		t.Fatal("after correction: score_recorded = false, want true")
+	}
 }

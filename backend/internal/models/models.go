@@ -12,11 +12,13 @@ type Player struct {
 }
 
 type Game struct {
-	ID           int          `json:"id"`
-	GameType     string       `json:"game_type"`
-	PlayedAt     time.Time    `json:"played_at"`
-	TournamentID *int         `json:"tournament_id"`
-	Players      []GamePlayer `json:"players"`
+	ID           int       `json:"id"`
+	GameType     string    `json:"game_type"`
+	PlayedAt     time.Time `json:"played_at"`
+	TournamentID *int      `json:"tournament_id"`
+	// ScoreRecorded is false when the stored score is a placeholder, not a real result.
+	ScoreRecorded bool         `json:"score_recorded"`
+	Players       []GamePlayer `json:"players"`
 }
 
 type GamePlayer struct {
@@ -42,7 +44,7 @@ type CreateGameRequest struct {
 
 type CreateGameTeam struct {
 	PlayerIDs []int `json:"player_ids"`
-	Score     int   `json:"score"`
+	Score     *int  `json:"score"`
 }
 
 type LeaderboardEntry struct {

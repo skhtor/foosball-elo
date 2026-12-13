@@ -337,7 +337,7 @@ func TestEventsPublishedForEveryWritePath(t *testing.T) {
 		}
 	}
 	winner := func(m models.TournamentMatch) string {
-		return fmt.Sprintf(`{"winner_entrant_id":%d}`, *m.EntrantA)
+		return fmt.Sprintf(`{"winner_entrant_id":%d,"score_a":10,"score_b":0}`, *m.EntrantA)
 	}
 
 	// record result: play the whole round robin

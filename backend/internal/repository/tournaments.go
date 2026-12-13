@@ -23,9 +23,6 @@ import (
 
 const maxEntrants = 64
 
-// winnerOnlyScore is what a winner-only result stores: 10-0 to the winner.
-const winnerOnlyScore = 10
-
 type tournamentState struct {
 	ID           int
 	Name         string
@@ -551,21 +548,21 @@ func (r *Repository) RecordResult(ctx context.Context, tournamentID, matchID int
 	if m.A == 0 || m.B == 0 {
 		return nil, conflict("this match is waiting for earlier results")
 	}
-	scoreA, scoreB, recorded, err := resultScores(m, req)
+	scoreA, scoreB, err := resultScores(m, req)
 	if err != nil {
 		return nil, err
 	}
 
 	gameID, err := insertGame(ctx, tx, st.GameType, []models.CreateGameTeam{
-		{PlayerIDs: st.playerIDs(m.A), Score: scoreA},
-		{PlayerIDs: st.playerIDs(m.B), Score: scoreB},
+		{PlayerIDs: st.playerIDs(m.A), Score: &scoreA},
+		{PlayerIDs: st.playerIDs(m.B), Score: &scoreB},
 	}, nil, &st.ID)
 	if err != nil {
 		return nil, err
 	}
 
 	after := cloneMatches(st.Matches)
-	after[i].Winner, after[i].GameID, after[i].ScoreRecorded = req.WinnerEntrantID, gameID, recorded
+	after[i].Winner, after[i].GameID, after[i].ScoreRecorded = req.WinnerEntrantID, gameID, true
 	tournament.Advance(after, i)
 
 	if err := r.finishMatchWrite(ctx, tx, st, after, nil); err != nil {
@@ -594,7 +591,7 @@ func (r *Repository) CorrectResult(ctx context.Context, tournamentID, matchID in
 	if m.Stage == tournament.StageRoundRobin && st.Stage == tournament.StageKnockout {
 		return nil, conflict("the knockout has started, so round robin results are locked")
 	}
-	scoreA, scoreB, recorded, err := resultScores(m, req)
+	scoreA, scoreB, err := resultScores(m, req)
 	if err != nil {
 		return nil, err
 	}
@@ -612,7 +609,7 @@ func (r *Repository) CorrectResult(ctx context.Context, tournamentID, matchID in
 		return nil, conflictWith(change, "changing the winner undoes %d later match(es); confirm to continue", len(cleared))
 	}
 
-	after[i].Winner, after[i].ScoreRecorded = req.WinnerEntrantID, recorded
+	after[i].Winner, after[i].ScoreRecorded = req.WinnerEntrantID, true
 	tournament.Advance(after, i)
 	if _, err := setGameScores(ctx, tx, m.GameID, scoreA, scoreB); err != nil {
 		return nil, err
@@ -840,29 +837,19 @@ func (r *Repository) finishMatchWrite(ctx context.Context, tx pgx.Tx, st *tourna
 }
 
 // resultScores validates a result and returns the scores to store for the
-// game (A's first) and whether they were entered.
-func resultScores(m tournament.Match, req models.MatchResultRequest) (int, int, bool, error) {
+// game (A's first). Both scores are required and the winner must lead.
+func resultScores(m tournament.Match, req models.MatchResultRequest) (int, int, error) {
 	if !m.Has(req.WinnerEntrantID) {
-		return 0, 0, false, invalid("the winner must be one of the two teams in this match")
+		return 0, 0, invalid("the winner must be one of the two teams in this match")
 	}
-	winnerIsA := req.WinnerEntrantID == m.A
-	switch {
-	case req.ScoreA == nil && req.ScoreB == nil:
-		if winnerIsA {
-			return winnerOnlyScore, 0, false, nil
-		}
-		return 0, winnerOnlyScore, false, nil
-	case req.ScoreA == nil || req.ScoreB == nil:
-		return 0, 0, false, invalid("enter both scores, or neither")
+	a, b, err := requireScores(req.ScoreA, req.ScoreB)
+	if err != nil {
+		return 0, 0, err
 	}
-	a, b := *req.ScoreA, *req.ScoreB
-	if err := validateScores(a, b); err != nil {
-		return 0, 0, false, err
+	if (a > b) != (req.WinnerEntrantID == m.A) {
+		return 0, 0, invalid("the winner must have the higher score")
 	}
-	if (a > b) != winnerIsA {
-		return 0, 0, false, invalid("the winner must have the higher score")
-	}
-	return a, b, true, nil
+	return a, b, nil
 }
 
 func describe(st *tournamentState, cleared []int) []models.UndoneMatch {

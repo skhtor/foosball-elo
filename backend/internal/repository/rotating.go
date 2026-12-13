@@ -421,14 +421,7 @@ func (r *Repository) beginRotatingMatchWrite(ctx context.Context, tournamentID, 
 }
 
 func rotatingScores(req models.RotatingResultRequest) (int, int, error) {
-	if req.ScoreA == nil || req.ScoreB == nil {
-		return 0, 0, invalid("enter both scores; rotating partners standings are goals scored")
-	}
-	a, b := *req.ScoreA, *req.ScoreB
-	if err := validateScores(a, b); err != nil {
-		return 0, 0, err
-	}
-	return a, b, nil
+	return requireScores(req.ScoreA, req.ScoreB)
 }
 
 // RecordRotatingResult enters the score of a game. When it finishes the round
@@ -449,8 +442,8 @@ func (r *Repository) RecordRotatingResult(ctx context.Context, tournamentID, mat
 		return nil, err
 	}
 	gameID, err := insertGame(ctx, tx, "doubles", []models.CreateGameTeam{
-		{PlayerIDs: g.A[:], Score: a},
-		{PlayerIDs: g.B[:], Score: b},
+		{PlayerIDs: g.A[:], Score: &a},
+		{PlayerIDs: g.B[:], Score: &b},
 	}, nil, &st.ID)
 	if err != nil {
 		return nil, err

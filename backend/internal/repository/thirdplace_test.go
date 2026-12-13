@@ -44,7 +44,7 @@ func TestKnockoutWithThirdPlace(t *testing.T) {
 	}
 
 	// Changing a semifinal winner clears the 3rd place match (confirm needed).
-	change, err := repo.CorrectResult(ctx, d.ID, sf1.ID, models.MatchResultRequest{WinnerEntrantID: *sf1.EntrantB}, repository.ResultOptions{Preview: true})
+	change, err := repo.CorrectResult(ctx, d.ID, sf1.ID, winResult(sf1, *sf1.EntrantB), repository.ResultOptions{Preview: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestKnockoutWithThirdPlace(t *testing.T) {
 	if !labels["Final"] || !labels["Match for 3rd place"] || len(change.Undone) != 2 {
 		t.Fatalf("undone = %+v", change.Undone)
 	}
-	change, err = repo.CorrectResult(ctx, d.ID, sf1.ID, models.MatchResultRequest{WinnerEntrantID: *sf1.EntrantB}, repository.ResultOptions{Confirm: true})
+	change, err = repo.CorrectResult(ctx, d.ID, sf1.ID, winResult(sf1, *sf1.EntrantB), repository.ResultOptions{Confirm: true})
 	if err != nil {
 		t.Fatal(err)
 	}

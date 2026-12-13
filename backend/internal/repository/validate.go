@@ -41,7 +41,19 @@ func validateCreateGame(req models.CreateGameRequest) error {
 		}
 	}
 
-	return validateScores(req.Teams[0].Score, req.Teams[1].Score)
+	_, _, err := requireScores(req.Teams[0].Score, req.Teams[1].Score)
+	return err
+}
+
+// requireScores checks that both scores were sent, then validates them.
+func requireScores(a, b *int) (int, int, error) {
+	if a == nil || b == nil {
+		return 0, 0, invalid("enter both scores")
+	}
+	if err := validateScores(*a, *b); err != nil {
+		return 0, 0, err
+	}
+	return *a, *b, nil
 }
 
 func validateScores(team1, team2 int) error {

@@ -34,13 +34,13 @@ func addPlayers(t *testing.T, repo *repository.Repository, n int) []int {
 
 func singles(a, b, scoreA, scoreB int) models.CreateGameRequest {
 	return models.CreateGameRequest{GameType: "singles", Teams: []models.CreateGameTeam{
-		{PlayerIDs: []int{a}, Score: scoreA}, {PlayerIDs: []int{b}, Score: scoreB},
+		{PlayerIDs: []int{a}, Score: &scoreA}, {PlayerIDs: []int{b}, Score: &scoreB},
 	}}
 }
 
 func doubles(a, b, c, d, scoreAB, scoreCD int) models.CreateGameRequest {
 	return models.CreateGameRequest{GameType: "doubles", Teams: []models.CreateGameTeam{
-		{PlayerIDs: []int{a, b}, Score: scoreAB}, {PlayerIDs: []int{c, d}, Score: scoreCD},
+		{PlayerIDs: []int{a, b}, Score: &scoreAB}, {PlayerIDs: []int{c, d}, Score: &scoreCD},
 	}}
 }
 
@@ -92,7 +92,7 @@ func TestEditGameChangesRatings(t *testing.T) {
 	ids := addPlayers(t, repo, 2)
 	g := mustCreate(t, repo, singles(ids[0], ids[1], 10, 0))
 
-	if err := repo.UpdateGame(ctx, g.ID, 0, 10); err != nil {
+	if err := repo.UpdateGame(ctx, g.ID, intp(0), intp(10)); err != nil {
 		t.Fatalf("update: %v", err)
 	}
 	if got := rating(t, repo, ids[0]); got != 1476 {
@@ -148,12 +148,12 @@ func TestCreateGameValidation(t *testing.T) {
 		{"tie", singles(ids[0], ids[1], 5, 5)},
 		{"negative score", singles(ids[0], ids[1], 10, -1)},
 		{"doubles with one player a side", models.CreateGameRequest{GameType: "doubles", Teams: []models.CreateGameTeam{
-			{PlayerIDs: []int{ids[0]}, Score: 10}, {PlayerIDs: []int{ids[1]}, Score: 0}}}},
+			{PlayerIDs: []int{ids[0]}, Score: intp(10)}, {PlayerIDs: []int{ids[1]}, Score: intp(0)}}}},
 		{"singles with two players a side", models.CreateGameRequest{GameType: "singles", Teams: []models.CreateGameTeam{
-			{PlayerIDs: []int{ids[0], ids[1]}, Score: 10}, {PlayerIDs: []int{ids[2], ids[3]}, Score: 0}}}},
+			{PlayerIDs: []int{ids[0], ids[1]}, Score: intp(10)}, {PlayerIDs: []int{ids[2], ids[3]}, Score: intp(0)}}}},
 		{"partner on the other team", doubles(ids[0], ids[1], ids[1], ids[2], 10, 0)},
 		{"bad type", models.CreateGameRequest{GameType: "triples", Teams: singles(ids[0], ids[1], 10, 0).Teams}},
-		{"one team", models.CreateGameRequest{GameType: "singles", Teams: []models.CreateGameTeam{{PlayerIDs: []int{ids[0]}, Score: 10}}}},
+		{"one team", models.CreateGameRequest{GameType: "singles", Teams: []models.CreateGameTeam{{PlayerIDs: []int{ids[0]}, Score: intp(10)}}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -172,7 +172,7 @@ func TestCreateGameValidation(t *testing.T) {
 
 func TestNotFoundErrors(t *testing.T) {
 	repo, ctx := setup(t)
-	if err := repo.UpdateGame(ctx, 99, 10, 0); !errors.Is(err, repository.ErrNotFound) {
+	if err := repo.UpdateGame(ctx, 99, intp(10), intp(0)); !errors.Is(err, repository.ErrNotFound) {
 		t.Fatalf("update err = %v", err)
 	}
 	if err := repo.DeleteGame(ctx, 99); !errors.Is(err, repository.ErrNotFound) {
@@ -193,7 +193,7 @@ func TestUpdateGameRejectsTie(t *testing.T) {
 	repo, ctx := setup(t)
 	ids := addPlayers(t, repo, 2)
 	g := mustCreate(t, repo, singles(ids[0], ids[1], 10, 0))
-	if err := repo.UpdateGame(ctx, g.ID, 7, 7); !errors.Is(err, repository.ErrInvalid) {
+	if err := repo.UpdateGame(ctx, g.ID, intp(7), intp(7)); !errors.Is(err, repository.ErrInvalid) {
 		t.Fatalf("err = %v, want ErrInvalid", err)
 	}
 }
@@ -487,5 +487,51 @@ func TestCreatePlayerValidatesName(t *testing.T) {
 	p, err := repo.CreatePlayer(ctx, "  Alice ")
 	if err != nil || p.Name != "Alice" {
 		t.Fatalf("player = %+v (err %v)", p, err)
+	}
+}
+
+func TestGameScoreRecordedFlag(t *testing.T) {
+	pool := testdb.New(t)
+	repo, ctx := repository.New(pool), context.Background()
+	ids := addPlayers(t, repo, 2)
+
+	g := mustCreate(t, repo, singles(ids[0], ids[1], 10, 4))
+	if !g.ScoreRecorded {
+		t.Fatal("created game: score_recorded = false, want true")
+	}
+
+	// A legacy row (flag false) becomes true once its score is edited.
+	if _, err := pool.Exec(ctx, `UPDATE games SET score_recorded = FALSE WHERE id = $1`, g.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.UpdateGame(ctx, g.ID, intp(7), intp(10)); err != nil {
+		t.Fatal(err)
+	}
+	games, err := repo.ListGames(ctx, repository.ListGamesOptions{Limit: 10})
+	if err != nil || len(games) != 1 || !games[0].ScoreRecorded {
+		t.Fatalf("after update: %+v %v", games, err)
+	}
+	// Updating a game that is already true keeps it true.
+	if err := repo.UpdateGame(ctx, g.ID, intp(10), intp(1)); err != nil {
+		t.Fatal(err)
+	}
+	games, _ = repo.ListGames(ctx, repository.ListGamesOptions{Limit: 10})
+	if !games[0].ScoreRecorded {
+		t.Fatal("score_recorded dropped to false")
+	}
+}
+
+func TestUpdateGameRequiresBothScores(t *testing.T) {
+	repo, ctx := setup(t)
+	ids := addPlayers(t, repo, 2)
+	g := mustCreate(t, repo, singles(ids[0], ids[1], 10, 4))
+	for name, args := range map[string][2]*int{
+		"missing team 1": {nil, intp(3)},
+		"missing team 2": {intp(3), nil},
+		"both missing":   {nil, nil},
+	} {
+		if err := repo.UpdateGame(ctx, g.ID, args[0], args[1]); !errors.Is(err, repository.ErrInvalid) {
+			t.Fatalf("%s: err = %v, want ErrInvalid", name, err)
+		}
 	}
 }

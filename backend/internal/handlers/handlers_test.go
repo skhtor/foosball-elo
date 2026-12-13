@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,7 +11,9 @@ import (
 	"testing"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/sassoonkuyumcian/foosball-elo/internal/events"
 	"github.com/sassoonkuyumcian/foosball-elo/internal/repository"
+	"github.com/sassoonkuyumcian/foosball-elo/internal/testdb"
 )
 
 func TestRespondRepoErrMapsKinds(t *testing.T) {
@@ -184,5 +187,72 @@ func TestMatchParams(t *testing.T) {
 		if ok != tt.ok {
 			t.Fatalf("%s/%s: ok = %v", tt.id, tt.match, ok)
 		}
+	}
+}
+
+func newGamesRouter(t *testing.T) (*repository.Repository, http.Handler) {
+	t.Helper()
+	repo := repository.New(testdb.New(t))
+	broker := events.NewBroker()
+	t.Cleanup(broker.Close)
+	h := New(repo, broker)
+	r := chi.NewRouter()
+	r.Get("/games", h.ListGames)
+	r.Post("/games", h.CreateGame)
+	r.Put("/games/{id}", h.UpdateGame)
+	return repo, r
+}
+
+func serve(r http.Handler, method, path, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	return w
+}
+
+func TestGamesExposeScoreRecordedAndRequireScores(t *testing.T) {
+	repo, r := newGamesRouter(t)
+	var ids []int
+	for _, n := range []string{"A", "B"} {
+		p, err := repo.CreatePlayer(context.Background(), n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, p.ID)
+	}
+
+	body := fmt.Sprintf(`{"game_type":"singles","teams":[{"player_ids":[%d],"score":10},{"player_ids":[%d],"score":4}]}`, ids[0], ids[1])
+	if w := serve(r, "POST", "/games", body); w.Code != http.StatusCreated {
+		t.Fatalf("POST /games = %d %s", w.Code, w.Body)
+	}
+	w := serve(r, "GET", "/games", "")
+	var raw []map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &raw); err != nil || len(raw) != 1 {
+		t.Fatalf("GET /games = %d %s (%v)", w.Code, w.Body, err)
+	}
+	if v, ok := raw[0]["score_recorded"]; !ok || v != true {
+		t.Fatalf("score_recorded = %v (present %v), want true", v, ok)
+	}
+
+	for name, missing := range map[string]string{
+		"team 2 score missing": fmt.Sprintf(`{"game_type":"singles","teams":[{"player_ids":[%d],"score":10},{"player_ids":[%d]}]}`, ids[0], ids[1]),
+		"team 1 score missing": fmt.Sprintf(`{"game_type":"singles","teams":[{"player_ids":[%d]},{"player_ids":[%d],"score":3}]}`, ids[0], ids[1]),
+	} {
+		w := serve(r, "POST", "/games", missing)
+		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "enter both scores") {
+			t.Fatalf("%s: %d %s", name, w.Code, w.Body)
+		}
+	}
+
+	id := int(raw[0]["id"].(float64))
+	for _, put := range []string{`{"team1_score":5}`, `{"team2_score":5}`, `{}`} {
+		w := serve(r, "PUT", fmt.Sprintf("/games/%d", id), put)
+		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "enter both scores") {
+			t.Fatalf("PUT %s: %d %s", put, w.Code, w.Body)
+		}
+	}
+	if w := serve(r, "PUT", fmt.Sprintf("/games/%d", id), `{"team1_score":2,"team2_score":10}`); w.Code != http.StatusOK {
+		t.Fatalf("PUT with scores = %d %s", w.Code, w.Body)
 	}
 }

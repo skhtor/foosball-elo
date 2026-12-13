@@ -9,7 +9,7 @@ import (
 )
 
 func team(score int, ids ...int) models.CreateGameTeam {
-	return models.CreateGameTeam{PlayerIDs: ids, Score: score}
+	return models.CreateGameTeam{PlayerIDs: ids, Score: &score}
 }
 
 func TestValidateCreateGame(t *testing.T) {
@@ -58,5 +58,46 @@ func TestCleanName(t *testing.T) {
 	}
 	if _, err := cleanName(strings.Repeat("é", maxNameLength)); err != nil {
 		t.Fatalf("exactly max length should pass, got %v", err)
+	}
+}
+
+func TestRequireScores(t *testing.T) {
+	n := func(v int) *int { return &v }
+	tests := []struct {
+		name    string
+		a, b    *int
+		wantErr string
+	}{
+		{"nil a", nil, n(3), "enter both scores"},
+		{"nil b", n(3), nil, "enter both scores"},
+		{"both nil", nil, nil, "enter both scores"},
+		{"tie", n(5), n(5), "cannot be tied"},
+		{"negative", n(-1), n(5), "cannot be negative"},
+		{"ok", n(10), n(0), ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a, b, err := requireScores(tt.a, tt.b)
+			if tt.wantErr == "" {
+				if err != nil || a != *tt.a || b != *tt.b {
+					t.Fatalf("got %d, %d, %v", a, b, err)
+				}
+				return
+			}
+			if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("err = %v, want ErrInvalid containing %q", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestCreateGameRequiresBothScores(t *testing.T) {
+	ten := 10
+	req := models.CreateGameRequest{GameType: "singles", Teams: []models.CreateGameTeam{
+		{PlayerIDs: []int{1}, Score: &ten}, {PlayerIDs: []int{2}},
+	}}
+	err := validateCreateGame(req)
+	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "enter both scores") {
+		t.Fatalf("err = %v", err)
 	}
 }
