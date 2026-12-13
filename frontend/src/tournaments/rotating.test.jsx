@@ -125,10 +125,46 @@ describe('current round', () => {
     const post = calls('POST', '/rotating/1/result')[0]
     expect(JSON.parse(post[1].body)).toEqual({ score_a: 10, score_b: 7 })
     expect(post[1].headers.Authorization).toBe('Bearer tok')
-    expect((await screen.findByRole('status')).textContent).toContain('Saved: Ann + Dee 10–7 Ben + Cy.')
+    expect((await screen.findByRole('status')).textContent).toContain('Ann + Dee beat Ben + Cy, 10–7.')
     // The next round shows straight away, from the response.
     expect(await screen.findByRole('heading', { name: 'Round 2 of 3' })).toBeTruthy()
     expect(screen.getByText('Ann + Eve')).toBeTruthy()
+  })
+
+  it('shows progress and saved tables as one line with an Edit action', async () => {
+    const t = rot({
+      rotating_matches: [game(1, 1, 0, [0, 3], [1, 2], [7, 5]), game(2, 1, 1, [0, 1], [2, 3])],
+      next_rotating_match_ids: [2],
+      rotating_sits_out: [],
+    })
+    on('GET', '/tournaments/7', [200, t])
+    on('PUT', '/tournaments/7/rotating/1/result', [200, t])
+    renderPage()
+
+    const card = (await screen.findByRole('heading', { name: 'Round 1 of 3' })).closest('section')
+    expect(within(card).getByText(/1 of 2 tables saved/)).toBeTruthy()
+    const saved = within(card).getByText('Table 1: Ann + Dee 7–5 Ben + Cy').closest('.rotating-saved')
+    expect(saved.textContent).toContain('Saved')
+    expect(within(card).getByRole('button', { name: 'Save table 2' })).toBeTruthy()
+    expect(within(card).queryByRole('button', { name: 'Save table 1' })).toBeNull()
+
+    await userEvent.click(within(saved).getByRole('button', { name: 'Edit table 1' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByLabelText('Ann + Dee score').value).toBe('7')
+    expect(within(dialog).getByLabelText('Ben + Cy score').value).toBe('5')
+    expect(within(dialog).getByRole('button', { name: 'Undo result' })).toBeTruthy()
+  })
+
+  it('starts at 0 of n tables saved, and read-only has no Edit action', async () => {
+    const t = rot({
+      rotating_matches: [game(1, 1, 0, [0, 3], [1, 2], [7, 5]), game(2, 1, 1, [0, 1], [2, 3])],
+      next_rotating_match_ids: [2],
+    })
+    on('GET', '/tournaments/7', [200, t])
+    renderPage(true)
+    const card = (await screen.findByRole('heading', { name: 'Round 1 of 3' })).closest('section')
+    expect(within(card).getByText(/1 of 2 tables saved/)).toBeTruthy()
+    expect(within(card).queryByRole('button', { name: /Edit/ })).toBeNull()
   })
 
   it('checks scores before calling the server', async () => {
@@ -284,7 +320,7 @@ describe('end of the rounds', () => {
     await userEvent.click(within(cut).getByRole('button', { name: 'Start final' }))
 
     expect(calls('POST', '/knockout')).toHaveLength(1)
-    expect(await screen.findByRole('button', { name: 'Ann + Cy won' })).toBeTruthy()
+    expect(await screen.findByLabelText('Ann + Cy score')).toBeTruthy()
     expect(screen.getByRole('tab', { name: 'Final' }).getAttribute('aria-selected')).toBe('true')
     // Round results are locked once the final starts.
     await userEvent.click(screen.getByRole('tab', { name: 'Rounds' }))

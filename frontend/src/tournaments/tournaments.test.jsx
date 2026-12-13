@@ -114,74 +114,117 @@ function renderPage(readOnly = false) {
 
 // ---------- tests ----------
 
+const afterSF1 = () =>
+  ko({
+    matches: [played(ko().matches[0], 1, 1, { score_a: 10, score_b: 7, score_recorded: true }), ko().matches[1], { ...ko().matches[2], entrant_a: 1 }],
+    next_match_ids: [12],
+  })
+
+async function enter(scope, aLabel, a, bLabel, b) {
+  await userEvent.type(within(scope).getByLabelText(aLabel), String(a))
+  await userEvent.type(within(scope).getByLabelText(bLabel), String(b))
+}
+
 describe('recording a result', () => {
-  it('records on one tap, then offers Undo', async () => {
+  it('saves both scores from the Next up card, then offers Undo', async () => {
     on('GET', '/tournaments/7', [200, ko()])
-    const afterSF1 = ko({
-      matches: [played(ko().matches[0], 1, 1), ko().matches[1], { ...ko().matches[2], entrant_a: 1 }],
-      next_match_ids: [12],
-    })
-    on('POST', '/tournaments/7/matches/11/result', [201, afterSF1])
+    on('POST', '/tournaments/7/matches/11/result', [201, afterSF1()])
     on('DELETE', '/tournaments/7/matches/11/result', [200, { applied: true, undone: [], tournament: ko() }])
     renderPage()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Ann won' }))
+    const card = (await screen.findByRole('heading', { name: 'Next up' })).closest('section')
+    expect(within(card).queryByRole('button', { name: /won$/ })).toBeNull()
+    await enter(card, 'Ann score', 10, 'Dee score', 7)
+    expect(within(card).getByText('Ann win 10–7')).toBeTruthy()
+    await userEvent.click(within(card).getByRole('button', { name: 'Save result' }))
 
     const post = calls('POST', '/matches/11/result')[0]
-    expect(JSON.parse(post[1].body)).toEqual({ winner_entrant_id: 1 })
+    expect(JSON.parse(post[1].body)).toEqual({ winner_entrant_id: 1, score_a: 10, score_b: 7 })
     expect(post[1].headers.Authorization).toBe('Bearer tok')
     const toast = await screen.findByRole('status')
-    expect(toast.textContent).toContain('Ann won.')
+    expect(toast.textContent).toContain('Ann beat Dee, 10–7.')
+    expect(within(toast).queryByRole('button', { name: 'Add score' })).toBeNull()
 
-    // The card moves on to the next match.
-    expect(screen.getByRole('button', { name: 'Ben won' })).toBeTruthy()
+    // The card moves on to the next match, with empty fields.
+    expect(screen.getByLabelText('Ben score').value).toBe('')
 
     await userEvent.click(within(toast).getByRole('button', { name: 'Undo' }))
     expect(calls('DELETE', '/matches/11/result')).toHaveLength(1)
     await vi.waitFor(() => expect(screen.queryByRole('status')).toBeNull())
-    expect(screen.getByRole('button', { name: 'Ann won' })).toBeTruthy()
+    expect(screen.getByLabelText('Ann score')).toBeTruthy()
   })
 
-  it('shows the server error and keeps the page usable when recording fails', async () => {
+  it('derives the winner from the higher score when the second team wins', async () => {
+    on('GET', '/tournaments/7', [200, ko()])
+    on('POST', '/tournaments/7/matches/11/result', [201, afterSF1()])
+    renderPage()
+    const card = (await screen.findByRole('heading', { name: 'Next up' })).closest('section')
+    await enter(card, 'Ann score', 4, 'Dee score', 10)
+    expect(within(card).getByText('Dee win 10–4')).toBeTruthy()
+    await userEvent.click(within(card).getByRole('button', { name: 'Save result' }))
+    expect(JSON.parse(calls('POST', '/matches/11/result')[0][1].body)).toEqual({ winner_entrant_id: 4, score_a: 4, score_b: 10 })
+    expect((await screen.findByRole('status')).textContent).toContain('Dee beat Ann, 10–4.')
+  })
+
+  it('asks for the missing score and focuses its field without calling the server', async () => {
+    on('GET', '/tournaments/7', [200, ko()])
+    renderPage()
+    const card = (await screen.findByRole('heading', { name: 'Next up' })).closest('section')
+    await userEvent.type(within(card).getByLabelText('Ann score'), '10')
+    await userEvent.click(within(card).getByRole('button', { name: 'Save result' }))
+    expect(within(card).getByRole('alert').textContent).toBe('Enter both scores.')
+    expect(document.activeElement).toBe(within(card).getByLabelText('Dee score'))
+    expect(calls('POST', '/result')).toHaveLength(0)
+  })
+
+  it('shows the server error under the fields and keeps the page usable when recording fails', async () => {
     on('GET', '/tournaments/7', [200, ko()])
     on('POST', '/tournaments/7/matches/11/result', [409, { error: 'this match already has a result; correct it instead' }])
     renderPage()
-    await userEvent.click(await screen.findByRole('button', { name: 'Ann won' }))
-    expect((await screen.findByRole('alert')).textContent).toContain('already has a result')
+    const card = (await screen.findByRole('heading', { name: 'Next up' })).closest('section')
+    await enter(card, 'Ann score', 10, 'Dee score', 7)
+    await userEvent.click(within(card).getByRole('button', { name: 'Save result' }))
+    expect((await within(card).findByRole('alert')).textContent).toContain('already has a result')
     expect(screen.queryByRole('status')).toBeNull()
   })
 
-  it('adds a score after the fact, with the loser field focused', async () => {
-    on('GET', '/tournaments/7', [200, ko()])
-    const afterSF1 = ko({ matches: [played(ko().matches[0], 1, 1), ko().matches[1], { ...ko().matches[2], entrant_a: 1 }], next_match_ids: [12] })
-    on('POST', '/tournaments/7/matches/11/result', [201, afterSF1])
-    on('PUT', '/tournaments/7/matches/11/result', [200, { applied: true, undone: [], tournament: afterSF1 }])
+  it('reopens a played match with its scores and Undo', async () => {
+    const t = koFinished()
+    t.matches[0] = { ...t.matches[0], score_a: 10, score_b: 6, score_recorded: true }
+    on('GET', '/tournaments/7', [200, t])
     renderPage()
-
-    await userEvent.click(await screen.findByRole('button', { name: 'Ann won' }))
-    await userEvent.click(within(await screen.findByRole('status')).getByRole('button', { name: 'Add score' }))
-
+    await userEvent.click(await screen.findByRole('button', { name: /Semifinal 1/ }))
     const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('heading').textContent).toBe('Semifinal 1')
     expect(within(dialog).getByLabelText('Ann score').value).toBe('10')
-    expect(document.activeElement).toBe(within(dialog).getByLabelText('Dee score'))
-    await userEvent.type(within(dialog).getByLabelText('Dee score'), '6')
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }))
+    expect(within(dialog).getByLabelText('Dee score').value).toBe('6')
+    expect(within(dialog).getByRole('button', { name: 'Undo result' })).toBeTruthy()
+  })
 
+  it('opens a winner-only legacy match empty, to add the score', async () => {
+    on('GET', '/tournaments/7', [200, koFinished()])
+    on('PUT', '/tournaments/7/matches/11/result', [200, { applied: true, undone: [], tournament: koFinished() }])
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: /Semifinal 1/ }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByLabelText('Ann score').value).toBe('')
+    expect(within(dialog).getByLabelText('Dee score').value).toBe('')
+    await enter(dialog, 'Ann score', 10, 'Dee score', 6)
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }))
     const put = calls('PUT', '/matches/11/result')[0]
     expect(put[0]).not.toContain('confirm')
     expect(JSON.parse(put[1].body)).toEqual({ winner_entrant_id: 1, score_a: 10, score_b: 6 })
     await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
-  it('rejects scores where the winner has the lower score, without calling the server', async () => {
+  it('does not call the server for a tied or incomplete correction', async () => {
     on('GET', '/tournaments/7', [200, koFinished()])
     renderPage()
     await userEvent.click(await screen.findByRole('button', { name: /Semifinal 1/ }))
     const dialog = await screen.findByRole('dialog')
-    await userEvent.type(within(dialog).getByLabelText('Ann score'), '3')
-    await userEvent.type(within(dialog).getByLabelText('Dee score'), '10')
+    await enter(dialog, 'Ann score', 5, 'Dee score', 5)
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }))
-    expect(within(dialog).getByRole('alert').textContent).toMatch(/higher score/)
+    expect(within(dialog).getByRole('alert').textContent).toMatch(/tied/)
     expect(calls('PUT', '/result')).toHaveLength(0)
   })
 })
@@ -202,6 +245,40 @@ describe('found in the browser', () => {
     expect(within(card).queryByText('Ann vs Cy')).toBeNull() // round 2 isn't listed yet
   })
 
+  it('shows two other matches, and the rest behind "Show N more"', async () => {
+    const m = (id, slot, a, b) => ({ id, stage: 'round_robin', round: 1, slot, label: `Round 1, match ${slot + 1}`, entrant_a: a, entrant_b: b, winner: null, bye: false, game_id: null, score_a: null, score_b: null, score_recorded: false, played_at: null })
+    const entrants = [1, 2, 3, 4, 5, 6, 7, 8].map((id) => ({ id, seed: id, name: `T${id}`, players: [{ id: 100 + id, name: `T${id}` }] }))
+    const rr = ko({
+      format: 'round_robin', stage: 'round_robin', entrants, entrant_count: 8,
+      matches: [m(31, 0, 1, 2), m(32, 1, 3, 4), m(33, 2, 5, 6), m(34, 3, 7, 8), m(35, 4, 1, 3)],
+      next_match_ids: [31, 32, 33, 34, 35], standings: [],
+    })
+    on('GET', '/tournaments/7', [200, rr])
+    renderPage()
+    const card = (await screen.findByRole('heading', { name: 'Next up' })).closest('section')
+    expect(within(card).getByText('T3 vs T4')).toBeTruthy()
+    expect(within(card).getByText('T5 vs T6')).toBeTruthy()
+    expect(within(card).getByText('T7 vs T8').closest('[hidden]')).toBeTruthy()
+    expect(within(card).getByText('T1 vs T3').closest('[hidden]')).toBeTruthy()
+    expect(within(card).getAllByRole('button', { name: 'Play this next' })).toHaveLength(2)
+
+    await userEvent.click(within(card).getByRole('button', { name: 'Show 2 more' }))
+    expect(within(card).getByText('T7 vs T8').closest('[hidden]')).toBeNull()
+    const buttons = within(card).getAllByRole('button', { name: 'Play this next' })
+    expect(buttons).toHaveLength(4)
+    await userEvent.click(buttons[2])
+    expect(within(card).getByLabelText('T7 score')).toBeTruthy()
+  })
+
+  it('shows every other match when there are only two, with no disclosure', async () => {
+    const m = (id, slot, a, b) => ({ id, stage: 'round_robin', round: 1, slot, label: `Round 1, match ${slot + 1}`, entrant_a: a, entrant_b: b, winner: null, bye: false, game_id: null, score_a: null, score_b: null, score_recorded: false, played_at: null })
+    on('GET', '/tournaments/7', [200, ko({ format: 'round_robin', stage: 'round_robin', matches: [m(31, 0, 1, 2), m(32, 1, 3, 4), m(33, 2, 1, 3)], next_match_ids: [31, 32, 33] })])
+    renderPage()
+    const card = (await screen.findByRole('heading', { name: 'Next up' })).closest('section')
+    expect(within(card).getAllByRole('button', { name: 'Play this next' })).toHaveLength(2)
+    expect(within(card).queryByRole('button', { name: /Show \d+ more/ })).toBeNull()
+  })
+
   it('does not say who is through before the round robin is settled', async () => {
     const t = rrComplete(null)
     t.next_match_ids = [21]
@@ -214,10 +291,11 @@ describe('found in the browser', () => {
 
   it('clears a stale Undo when another match is opened', async () => {
     on('GET', '/tournaments/7', [200, ko()])
-    const afterSF1 = ko({ matches: [played(ko().matches[0], 1, 1), ko().matches[1], { ...ko().matches[2], entrant_a: 1 }], next_match_ids: [12] })
-    on('POST', '/tournaments/7/matches/11/result', [201, afterSF1])
+    on('POST', '/tournaments/7/matches/11/result', [201, afterSF1()])
     renderPage()
-    await userEvent.click(await screen.findByRole('button', { name: 'Ann won' }))
+    const card = (await screen.findByRole('heading', { name: 'Next up' })).closest('section')
+    await enter(card, 'Ann score', 10, 'Dee score', 7)
+    await userEvent.click(within(card).getByRole('button', { name: 'Save result' }))
     expect(await screen.findByRole('status')).toBeTruthy()
     await userEvent.click(screen.getByRole('button', { name: /Semifinal 1/ }))
     expect(await screen.findByRole('dialog')).toBeTruthy()
@@ -236,7 +314,7 @@ describe('changing a winner that later matches depend on', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: /Semifinal 1/ }))
     const dialog = await screen.findByRole('dialog')
-    await userEvent.click(within(dialog).getByLabelText('Dee'))
+    await enter(dialog, 'Ann score', 3, 'Dee score', 10)
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }))
 
     const confirm = await screen.findByRole('alertdialog')
@@ -249,7 +327,7 @@ describe('changing a winner that later matches depend on', () => {
     await userEvent.click(within(confirm).getByRole('button', { name: 'Change and undo 1' }))
     const confirmed = calls('PUT', '/matches/11/result?confirm=true')
     expect(confirmed).toHaveLength(1)
-    expect(JSON.parse(confirmed[0][1].body)).toEqual({ winner_entrant_id: 4 })
+    expect(JSON.parse(confirmed[0][1].body)).toEqual({ winner_entrant_id: 4, score_a: 3, score_b: 10 })
     await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   })
 
@@ -259,7 +337,7 @@ describe('changing a winner that later matches depend on', () => {
     renderPage()
 
     await userEvent.click(await screen.findByRole('button', { name: /Semifinal 1/ }))
-    await userEvent.click(within(await screen.findByRole('dialog')).getByLabelText('Dee'))
+    await enter(await screen.findByRole('dialog'), 'Ann score', 3, 'Dee score', 10)
     await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     await userEvent.keyboard('{Escape}')
 
@@ -323,6 +401,8 @@ describe('spectator view', () => {
     renderPage(true)
     expect(await screen.findByRole('heading', { name: 'Next up' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Ann won' })).toBeNull()
+    expect(screen.queryByLabelText('Ann score')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Save result' })).toBeNull()
   })
 })
 
@@ -475,13 +555,13 @@ describe('archiving and deleting', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Archive tournament' }))
     expect(calls('POST', '/archive')).toHaveLength(1)
     expect((await screen.findByRole('note')).textContent).toContain('Archived.')
-    expect(screen.queryByRole('button', { name: 'Ann won' })).toBeNull()
+    expect(screen.queryByLabelText('Ann score')).toBeNull()
     expect(screen.queryByRole('button', { name: /Semifinal 1/ })).toBeNull()
     expect(screen.getByRole('button', { name: 'Delete tournament' })).toBeTruthy()
 
     await userEvent.click(screen.getByRole('button', { name: 'Restore tournament' }))
     expect(calls('POST', '/unarchive')).toHaveLength(1)
-    expect(await screen.findByRole('button', { name: 'Ann won' })).toBeTruthy()
+    expect(await screen.findByLabelText('Ann score')).toBeTruthy()
   })
 
   it('says a tournament with no games leaves ratings alone', async () => {

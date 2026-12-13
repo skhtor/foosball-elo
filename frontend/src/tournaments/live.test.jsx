@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import TournamentPage from './TournamentPage'
@@ -8,6 +8,17 @@ const ENTRANTS = [
   { id: 1, seed: 1, name: 'Ann', players: [{ id: 101, name: 'Ann' }] },
   { id: 2, seed: 2, name: 'Ben', players: [{ id: 102, name: 'Ben' }] },
 ]
+
+// Two matches ready (a round robin round), so the Next up match can change.
+function twoReady(version) {
+  const e = [1, 2, 3, 4].map((id) => ({ id, seed: id, name: `T${id}`, players: [{ id: 100 + id, name: `T${id}` }] }))
+  const m = (id, slot, a, b, done) => ({ id, stage: 'round_robin', round: 1, slot, label: `Round 1, match ${slot + 1}`, entrant_a: a, entrant_b: b, winner: done ? a : null, bye: false, game_id: done ? id : null, score_a: done ? 10 : null, score_b: done ? 4 : null, score_recorded: Boolean(done), played_at: null })
+  return {
+    ...tournament(version), format: 'round_robin', stage: 'round_robin', entrant_count: 4, entrants: e,
+    matches: [m(21, 0, 1, 2, version > 1), m(22, 1, 3, 4, false)],
+    next_match_ids: version > 1 ? [22] : [21, 22],
+  }
+}
 
 function tournament(version, name = 'Office Cup') {
   return {
@@ -192,5 +203,31 @@ describe('live updates', () => {
     expect(await screen.findByRole('heading', { name: 'Office Cup' })).toBeTruthy()
     expect(screen.queryByText('Live')).toBeNull()
     expect(screen.queryByText('Reconnecting...')).toBeNull()
+  })
+
+  it('resets typed scores and says so when the Next up match changes', async () => {
+    current = twoReady(1)
+    const es = await openLive()
+    const card = screen.getByRole('heading', { name: 'Next up' }).closest('section')
+    await userEvent.type(within(card).getByLabelText('T1 score'), '10')
+    expect(within(card).getByLabelText('T1 score').value).toBe('10')
+
+    // Another device records match 21; match 22 is now next.
+    current = twoReady(2)
+    act(() => es.emit('changed', { tournament_id: 7, version: 2 }))
+
+    expect(await within(card).findByLabelText('T3 score')).toBeTruthy()
+    expect(within(card).getByLabelText('T3 score').value).toBe('')
+    expect(within(card).getByLabelText('T4 score').value).toBe('')
+    expect(within(card).getByText('Next match changed. Enter its score.')).toBeTruthy()
+  })
+
+  it('does not show the note when nothing was typed', async () => {
+    current = twoReady(1)
+    const es = await openLive()
+    current = twoReady(2)
+    act(() => es.emit('changed', { tournament_id: 7, version: 2 }))
+    expect(await screen.findByLabelText('T3 score')).toBeTruthy()
+    expect(screen.queryByText('Next match changed. Enter its score.')).toBeNull()
   })
 })
