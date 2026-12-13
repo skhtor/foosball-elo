@@ -1,9 +1,13 @@
 import { useState } from 'react'
 import { matchById, namesById } from './format'
+import GameClock from './GameClock'
+import LiveScore from './LiveScore'
 
 // The match to play now, with one tap per team to record the winner.
 // Other matches that are also ready can be picked instead (two tables).
-function NextUp({ tournament, readOnly, busy, onRecord }) {
+// With a time limit it shows the game clock; the live tally is always there,
+// and a non-tied tally can be saved as the result in one tap.
+function NextUp({ tournament, readOnly, busy, onRecord, now, offset, onClock, onTap }) {
   const names = namesById(tournament)
   const ready = tournament.next_match_ids.map((id) => matchById(tournament, id)).filter(Boolean)
   const [chosen, setChosen] = useState(null)
@@ -28,6 +32,38 @@ function NextUp({ tournament, readOnly, busy, onRecord }) {
         <span className="vs">vs</span>
         <span>{names[current.entrant_b]}</span>
       </p>
+
+      {tournament.game_minutes && (
+        <GameClock
+          tournament={tournament}
+          match={current}
+          now={now}
+          offset={offset}
+          readOnly={readOnly}
+          busy={busy}
+          onAction={(action) => onClock(current.id, action)}
+        />
+      )}
+
+      <LiveScore
+        nameA={names[current.entrant_a]}
+        nameB={names[current.entrant_b]}
+        scoreA={current.live_score_a || 0}
+        scoreB={current.live_score_b || 0}
+        readOnly={readOnly}
+        onTap={(team, delta) => onTap(current.id, team, delta)}
+      />
+
+      {!readOnly && tallyWinner(current) && (
+        <button
+          type="button"
+          className="btn btn-primary btn-wide"
+          disabled={busy}
+          onClick={() => onRecord(current.id, tallyWinner(current), { score_a: current.live_score_a, score_b: current.live_score_b })}
+        >
+          Save {names[tallyWinner(current)]} won {Math.max(current.live_score_a, current.live_score_b)}–{Math.min(current.live_score_a, current.live_score_b)}
+        </button>
+      )}
 
       {!readOnly && (
         <div className="result-buttons">
@@ -68,6 +104,14 @@ function NextUp({ tournament, readOnly, busy, onRecord }) {
       )}
     </section>
   )
+}
+
+// The team ahead on the live tally, or null when it is level.
+function tallyWinner(m) {
+  const a = m.live_score_a || 0
+  const b = m.live_score_b || 0
+  if (a === b) return null
+  return a > b ? m.entrant_a : m.entrant_b
 }
 
 export default NextUp

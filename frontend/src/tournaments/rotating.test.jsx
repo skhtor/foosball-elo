@@ -113,8 +113,8 @@ describe('current round', () => {
     renderPage()
 
     const card = (await screen.findByRole('heading', { name: 'Round 1 of 3' })).closest('section')
-    expect(within(card).getByText('Ann + Dee')).toBeTruthy()
-    expect(within(card).getByText('Ben + Cy')).toBeTruthy()
+    expect(within(card).getAllByText('Ann + Dee').length).toBeGreaterThan(0)
+    expect(within(card).getAllByText('Ben + Cy').length).toBeGreaterThan(0)
     expect(within(card).getByText('Eve sits out this round.')).toBeTruthy()
     expect(screen.getByText(/Rotating partners · Doubles · Round 1 of 3/)).toBeTruthy()
 
@@ -128,7 +128,23 @@ describe('current round', () => {
     expect((await screen.findByRole('status')).textContent).toContain('Saved: Ann + Dee 10–7 Ben + Cy.')
     // The next round shows straight away, from the response.
     expect(await screen.findByRole('heading', { name: 'Round 2 of 3' })).toBeTruthy()
-    expect(screen.getByText('Ann + Eve')).toBeTruthy()
+    expect(screen.getAllByText('Ann + Eve').length).toBeGreaterThan(0)
+  })
+
+  it('fills the score fields from the live tally', async () => {
+    const tallied = (a, b, version) => rot({ version, rotating_matches: [{ ...game(1, 1, 0, [0, 3], [1, 2]), live_score_a: a, live_score_b: b }] })
+    on('GET', '/tournaments/7', [200, tallied(0, 0, 1)])
+    on('POST', '/tournaments/7/rotating/1/live-score', [200, tallied(1, 0, 2)])
+    on('POST', '/tournaments/7/rotating/1/result', [201, rot({ version: 3, rotating_matches: [game(1, 1, 0, [0, 3], [1, 2], [1, 0])], next_rotating_match_ids: [] })])
+    renderPage()
+    const card = (await screen.findByRole('heading', { name: 'Round 1 of 3' })).closest('section')
+    expect(within(card).getByLabelText('Ann + Dee score').value).toBe('')
+    await userEvent.click(within(card).getByRole('button', { name: 'Ann + Dee plus 1' }))
+    expect(JSON.parse(calls('POST', '/rotating/1/live-score')[0][1].body)).toEqual({ team: 'a', delta: 1 })
+    await vi.waitFor(() => expect(within(card).getByLabelText('Ann + Dee score').value).toBe('1'))
+    expect(within(card).getByLabelText('Ben + Cy score').value).toBe('0')
+    await userEvent.click(within(card).getByRole('button', { name: 'Save table 1' }))
+    expect(JSON.parse(calls('POST', '/rotating/1/result')[0][1].body)).toEqual({ score_a: 1, score_b: 0 })
   })
 
   it('checks scores before calling the server', async () => {

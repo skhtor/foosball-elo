@@ -30,6 +30,13 @@ function NewTournament() {
   const [advance, setAdvance] = useState(4)
   const [rounds, setRounds] = useState(null) // null: follow the suggestion for the player count
   const [finalSize, setFinalSize] = useState(0) // 0: no final
+  const [gameMinutes, setGameMinutes] = useState('') // '' = no time limit
+  const minutesProblem = (() => {
+    const v = gameMinutes.trim()
+    if (v === '') return ''
+    const n = Number(v)
+    return Number.isInteger(n) && n >= 1 && n <= 60 ? '' : 'Choose between 1 and 60 minutes, or leave it empty.'
+  })()
 
   const [selected, setSelected] = useState([]) // player ids, in the order picked
   const [search, setSearch] = useState('')
@@ -181,6 +188,7 @@ function NewTournament() {
         : { name, game_type: gameType, format, teams }
       if (format === 'round_robin_knockout') body.advance_count = advance
       if (rotating && finalSize) body.advance_count = finalSize
+      if (gameMinutes.trim() !== '') body.game_minutes = Number(gameMinutes)
       const t = await post('/tournaments', body)
       localStorage.setItem(LAST_FORMAT_KEY, format)
       localStorage.setItem(LAST_TYPE_KEY, gameType)
@@ -205,7 +213,7 @@ function NewTournament() {
         <ErrorBanner message={error} onDismiss={() => setError('')} />
 
         {step === 'details' && (
-          <form className="setup" onSubmit={(e) => { e.preventDefault(); if (name.trim()) setStep('players') }}>
+          <form className="setup" noValidate onSubmit={(e) => { e.preventDefault(); if (name.trim() && !minutesProblem) setStep('players') }}>
             <div className="field">
               <label htmlFor="t-name">Name</label>
               <input id="t-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required />
@@ -251,8 +259,25 @@ function NewTournament() {
               </div>
             )}
 
+            <div className="field">
+              <label htmlFor="t-minutes">Time limit per game (minutes)</label>
+              <input
+                id="t-minutes"
+                type="number"
+                inputMode="numeric"
+                min="1"
+                max="60"
+                placeholder="No limit"
+                value={gameMinutes}
+                onChange={(e) => setGameMinutes(e.target.value)}
+              />
+              <p className="muted">
+                {minutesProblem || 'Optional. Each game gets a clock with pause, and a beep at 1 minute left and at time up.'}
+              </p>
+            </div>
+
             <div className="sticky-footer">
-              <button type="submit" className="btn btn-primary" disabled={!name.trim()}>Next: players</button>
+              <button type="submit" className="btn btn-primary" disabled={!name.trim() || !!minutesProblem}>Next: players</button>
             </div>
           </form>
         )}

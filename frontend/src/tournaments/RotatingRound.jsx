@@ -1,11 +1,13 @@
 import { useId, useState } from 'react'
 import { playerNamesById, teamName } from './format'
 import { parseRequiredScores } from './scores'
+import GameClock from './GameClock'
+import LiveScore from './LiveScore'
 
 // The current rotating partners round: one card per table with both scores
 // entered right there, because points are goals scored. Finishing the last
 // game draws the next round on the server.
-function RotatingRound({ tournament, readOnly, busy, onSave, onSelectMatch }) {
+function RotatingRound({ tournament, readOnly, busy, onSave, onSelectMatch, now, offset, onClock, onTap }) {
   const t = tournament
   const round = t.current_round
   const games = (t.rotating_matches || []).filter((m) => m.round === round)
@@ -29,7 +31,17 @@ function RotatingRound({ tournament, readOnly, busy, onSave, onSelectMatch }) {
             {m.game_id ? (
               <PlayedGame match={m} onSelect={readOnly ? null : onSelectMatch} />
             ) : (
-              <GameCard match={m} readOnly={readOnly} busy={busy} onSave={onSave} />
+              <GameCard
+                tournament={t}
+                match={m}
+                readOnly={readOnly}
+                busy={busy}
+                onSave={onSave}
+                now={now}
+                offset={offset}
+                onClock={(action) => onClock(m.id, action)}
+                onTap={(team, delta) => onTap(m.id, team, delta)}
+              />
             )}
           </li>
         ))}
@@ -58,10 +70,19 @@ function PlayedGame({ match, onSelect }) {
   )
 }
 
-function GameCard({ match, readOnly, busy, onSave }) {
+// Score fields follow the live tally until someone types in them.
+function GameCard({ tournament, match, readOnly, busy, onSave, now, offset, onClock, onTap }) {
   const id = useId()
-  const [a, setA] = useState('')
-  const [b, setB] = useState('')
+  const [typedA, setA] = useState(null)
+  const [typedB, setB] = useState(null)
+  const tallied = (match.live_score_a || 0) + (match.live_score_b || 0) > 0
+  const a = typedA ?? (tallied ? String(match.live_score_a || 0) : '')
+  const b = typedB ?? (tallied ? String(match.live_score_b || 0) : '')
+  const tap = (team, delta) => {
+    setA(null)
+    setB(null)
+    onTap(team, delta)
+  }
   const [error, setError] = useState('')
   const titleId = `${id}-title`
 
@@ -82,11 +103,28 @@ function GameCard({ match, readOnly, busy, onSave }) {
     </p>
   )
 
+  const extras = (
+    <>
+      {tournament.game_minutes && (
+        <GameClock tournament={tournament} match={match} now={now} offset={offset} readOnly={readOnly} busy={busy} onAction={onClock} />
+      )}
+      <LiveScore
+        nameA={teamName(match.team_a)}
+        nameB={teamName(match.team_b)}
+        scoreA={match.live_score_a || 0}
+        scoreB={match.live_score_b || 0}
+        readOnly={readOnly}
+        onTap={tap}
+      />
+    </>
+  )
+
   if (readOnly) {
     return (
       <div className="rotating-game" aria-labelledby={titleId}>
         <h3 id={titleId} className="muted rotating-table">Table {match.court + 1}</h3>
         {teams}
+        {extras}
       </div>
     )
   }
@@ -95,6 +133,7 @@ function GameCard({ match, readOnly, busy, onSave }) {
     <form className="rotating-game" onSubmit={submit} aria-labelledby={titleId} noValidate>
       <h3 id={titleId} className="muted rotating-table">Table {match.court + 1}</h3>
       {teams}
+      {extras}
       <div className="score-fields">
         <div className="field">
           <label htmlFor={`${id}-a`}>{teamName(match.team_a)} score</label>

@@ -503,6 +503,99 @@ button.match-list-item {
   max-width: 120px;
 }
 
+/* ---------- game clock and live score ---------- */
+
+.game-clock {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--step) * 3);
+}
+
+.game-clock-time {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.game-clock-state,
+.game-clock-over {
+  font-family: var(--font-body);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.game-clock-buttons {
+  display: flex;
+  gap: calc(var(--step) * 2);
+}
+
+.game-clock-warning .game-clock-time {
+  color: var(--loss);
+}
+
+.game-clock-up .game-clock-time {
+  color: var(--danger);
+}
+
+/* Only the words flash, and they dim rather than vanish, so the time over stays readable. */
+.game-clock-up .game-clock-label {
+  animation: clock-flash 1s steps(2, start) infinite;
+}
+
+@keyframes clock-flash {
+  to {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game-clock-up .game-clock-label {
+    animation: none;
+  }
+}
+
+.live {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: calc(var(--step) * 3);
+}
+
+.live-side {
+  display: grid;
+  gap: calc(var(--step) * 2);
+  justify-items: start;
+  min-width: 0;
+}
+
+.live-name {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.live-score {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.live-buttons {
+  display: flex;
+  gap: calc(var(--step) * 2);
+}
+
+.btn-tally {
+  min-width: var(--target);
+  min-height: var(--target);
+  font-size: 17px;
+}
+
 /* ---------- small screens ---------- */
 
 @media (max-width: 599px) {

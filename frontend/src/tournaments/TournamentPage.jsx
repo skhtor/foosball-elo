@@ -18,6 +18,8 @@ import RotatingMatchDialog from './RotatingMatchDialog'
 import PlayerStandingsTable from './PlayerStandingsTable'
 import FinalCut from './FinalCut'
 import RoundsControl from './RoundsControl'
+import GameMinutesControl from './GameMinutesControl'
+import { serverOffset, useNow } from './clock'
 import useTournamentEvents from './useTournamentEvents'
 import '../tournaments.css'
 
@@ -44,20 +46,27 @@ function TournamentPage({ readOnly = false }) {
   const [confirm, setConfirm] = useState(null) // { kind, match, winner, scores, undone }
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deleted, setDeleted] = useState(false) // deleted by someone else while open
+  const [offset, setOffset] = useState(0) // server clock minus this device's
   const deletingRef = useRef(false)
   const navigate = useNavigate()
 
   const base = `/tournaments/${tournamentId}`
 
+  // Keeps the newest copy: quick taps can answer out of order.
+  const accept = useCallback((next) => {
+    setOffset(serverOffset(next))
+    setT((cur) => (!cur || !next || next.version >= cur.version ? next : cur))
+  }, [])
+
   // keepError: refetch after a failed action without hiding why it failed.
   const load = useCallback(async ({ keepError = false } = {}) => {
     try {
-      setT(await get(base))
+      accept(await get(base))
       if (!keepError) setError('')
     } catch (err) {
       setError(errorMessage(err))
     }
-  }, [base])
+  }, [base, accept])
 
   useEffect(() => {
     load()
@@ -71,6 +80,12 @@ function TournamentPage({ readOnly = false }) {
     },
   })
 
+  // Tick only while a clock that matters is running.
+  const anyRunning =
+    Boolean(t?.game_minutes) &&
+    [...(t?.matches || []), ...(t?.rotating_matches || [])].some((m) => m.clock?.running && !m.game_id)
+  const now = useNow(anyRunning)
+
   const run = async (fn) => {
     setBusy(true)
     try {
@@ -82,11 +97,39 @@ function TournamentPage({ readOnly = false }) {
 
   // --- actions ---
 
-  const record = (matchId, winnerId) =>
+  // Clock buttons and score taps don't block the page: taps must not be lost
+  // while an earlier one is on its way.
+  const clockAction = (kind, matchId, action) =>
+    post(`${base}/${kind}/${matchId}/clock`, { action })
+      .then(accept)
+      .catch((err) => {
+        setError(errorMessage(err))
+        load({ keepError: true })
+      })
+
+  const tap = (kind, matchId, team, delta) =>
+    post(`${base}/${kind}/${matchId}/live-score`, { team, delta })
+      .then(accept)
+      .catch((err) => {
+        setError(errorMessage(err))
+        load({ keepError: true })
+      })
+
+  const setGameMinutes = (minutes) =>
     run(async () => {
       try {
-        const next = await post(`${base}/matches/${matchId}/result`, { winner_entrant_id: winnerId })
-        setT(next)
+        accept(await put(`${base}/game-minutes`, { minutes }))
+        setError('')
+      } catch (err) {
+        setError(errorMessage(err))
+      }
+    })
+
+  const record = (matchId, winnerId, scores = null) =>
+    run(async () => {
+      try {
+        const next = await post(`${base}/matches/${matchId}/result`, { winner_entrant_id: winnerId, ...(scores || {}) })
+        accept(next)
         setError('')
         setToast({ matchId, message: `${namesById(next)[winnerId]} won.` })
       } catch (err) {
@@ -98,7 +141,7 @@ function TournamentPage({ readOnly = false }) {
   const recordFromDialog = (match, winnerId, scores) =>
     run(async () => {
       try {
-        setT(await post(`${base}/matches/${match.id}/result`, { winner_entrant_id: winnerId, ...scores }))
+        accept(await post(`${base}/matches/${match.id}/result`, { winner_entrant_id: winnerId, ...scores }))
         setDialog(null)
       } catch (err) {
         setDialogError(errorMessage(err))
@@ -110,7 +153,7 @@ function TournamentPage({ readOnly = false }) {
       const body = { winner_entrant_id: winnerId, ...(scores || {}) }
       try {
         const change = await put(`${base}/matches/${match.id}/result${confirmed ? '?confirm=true' : ''}`, body)
-        setT(change.tournament)
+        accept(change.tournament)
         setDialog(null)
         setConfirm(null)
       } catch (err) {
@@ -128,7 +171,7 @@ function TournamentPage({ readOnly = false }) {
     run(async () => {
       try {
         const change = await del(`${base}/matches/${match.id}/result${confirmed ? '?confirm=true' : ''}`)
-        setT(change.tournament)
+        accept(change.tournament)
         setDialog(null)
         setConfirm(null)
         setToast(null)
@@ -148,7 +191,7 @@ function TournamentPage({ readOnly = false }) {
   const recordRotating = (match, scores) =>
     run(async () => {
       try {
-        setT(await post(`${base}/rotating/${match.id}/result`, scores))
+        accept(await post(`${base}/rotating/${match.id}/result`, scores))
         setError('')
         setToast({
           matchId: match.id,
@@ -165,7 +208,7 @@ function TournamentPage({ readOnly = false }) {
   const correctRotating = (match, scores) =>
     run(async () => {
       try {
-        setT(await put(`${base}/rotating/${match.id}/result`, scores))
+        accept(await put(`${base}/rotating/${match.id}/result`, scores))
         setDialog(null)
       } catch (err) {
         setDialogError(errorMessage(err))
@@ -176,7 +219,7 @@ function TournamentPage({ readOnly = false }) {
     run(async () => {
       try {
         const change = await del(`${base}/rotating/${match.id}/result${confirmed ? '?confirm=true' : ''}`)
-        setT(change.tournament)
+        accept(change.tournament)
         setDialog(null)
         setConfirm(null)
         setToast(null)
@@ -195,7 +238,7 @@ function TournamentPage({ readOnly = false }) {
   const setRounds = (rounds) =>
     run(async () => {
       try {
-        setT(await put(`${base}/rounds`, { rounds }))
+        accept(await put(`${base}/rounds`, { rounds }))
         setError('')
       } catch (err) {
         setError(errorMessage(err))
@@ -206,7 +249,7 @@ function TournamentPage({ readOnly = false }) {
   const startKnockout = () =>
     run(async () => {
       try {
-        setT(await post(`${base}/knockout`))
+        accept(await post(`${base}/knockout`))
         setTab('bracket')
         setError('')
       } catch (err) {
@@ -218,7 +261,7 @@ function TournamentPage({ readOnly = false }) {
   const setArchived = (archived) =>
     run(async () => {
       try {
-        setT(await post(`${base}/${archived ? 'archive' : 'unarchive'}`))
+        accept(await post(`${base}/${archived ? 'archive' : 'unarchive'}`))
         setToast(null)
         setError('')
       } catch (err) {
@@ -373,12 +416,31 @@ function TournamentPage({ readOnly = false }) {
           showFinalCut ? (
             <FinalCut tournament={t} readOnly={locked} busy={busy} onStart={startKnockout} />
           ) : (
-            <RotatingRound tournament={t} readOnly={locked} busy={busy} onSave={recordRotating} onSelectMatch={locked ? null : openRotating} />
+            <RotatingRound
+              tournament={t}
+              readOnly={locked}
+              busy={busy}
+              onSave={recordRotating}
+              onSelectMatch={locked ? null : openRotating}
+              now={now}
+              offset={offset}
+              onClock={(id, action) => clockAction('rotating', id, action)}
+              onTap={(id, team, delta) => tap('rotating', id, team, delta)}
+            />
           )
         ) : showCut ? (
           <KnockoutCut tournament={t} readOnly={locked} busy={busy} onStart={startKnockout} />
         ) : (
-          <NextUp tournament={t} readOnly={locked} busy={busy} onRecord={record} />
+          <NextUp
+            tournament={t}
+            readOnly={locked}
+            busy={busy}
+            onRecord={record}
+            now={now}
+            offset={offset}
+            onClock={(id, action) => clockAction('matches', id, action)}
+            onTap={(id, team, delta) => tap('matches', id, team, delta)}
+          />
         )}
 
         <div role="tablist" aria-label="Tournament views" className="tabs">
@@ -410,6 +472,9 @@ function TournamentPage({ readOnly = false }) {
             <h2 id="manage-title">Manage tournament</h2>
             {rotating && t.stage === 'rotating' && !t.archived_at && (
               <RoundsControl key={t.rounds} tournament={t} busy={busy} onSave={setRounds} />
+            )}
+            {!t.finished && !t.archived_at && (
+              <GameMinutesControl key={t.game_minutes ?? 'none'} tournament={t} busy={busy} onSave={setGameMinutes} />
             )}
             <p className="muted">
               Archive hides it from the list and keeps its games in the ratings. Delete removes it and its games.
