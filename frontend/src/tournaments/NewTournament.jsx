@@ -4,7 +4,7 @@ import Navigation from '../Navigation'
 import ErrorBanner from '../components/ErrorBanner'
 import { errorMessage, get, post } from '../api'
 import { FINAL_SIZES, FORMAT_LABELS, defaultTournamentName } from './format'
-import { MAX_ROUNDS, sitOutNote, suggestedRounds } from './rounds'
+import { MAX_ROUNDS, gamesNote, sitOutNote, suggestedRounds } from './rounds'
 import { suggestBalancedTeams, teamAverage } from './teams'
 import '../tournaments.css'
 
@@ -315,6 +315,9 @@ function NewTournament() {
                   )}
                   {sitOutNote(selected.length, roundsNumber) && (
                     <p className="muted" aria-live="polite">{sitOutNote(selected.length, roundsNumber)}</p>
+                  )}
+                  {gamesNote(selected.length, roundsNumber, finalSize) && (
+                    <p aria-live="polite">{gamesNote(selected.length, roundsNumber, finalSize)}</p>
                   )}
                   <p className="muted">You can add rounds or end early once it's running.</p>
                 </div>

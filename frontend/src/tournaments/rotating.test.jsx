@@ -366,7 +366,11 @@ describe('setup', () => {
     await screen.findByRole('checkbox', { name: /^Ann/ })
     await userEvent.click(screen.getByRole('button', { name: 'Select all' }))
     expect(screen.getByText('Fair: everyone sits out once.')).toBeTruthy()
+    expect(screen.getByText('5 games: 5 rounds of 1 game. Everyone plays 4.')).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Use suggested/ })).toBeNull()
+    await userEvent.click(screen.getByLabelText('Knockout final for the top 4'))
+    expect(screen.getByText('6 games: 5 rounds of 1 game, plus 1 game in the final. Everyone plays 4 before the final.')).toBeTruthy()
+    await userEvent.click(screen.getByLabelText('No final: the table decides'))
 
     await userEvent.clear(screen.getByLabelText('Rounds'))
     await userEvent.type(screen.getByLabelText('Rounds'), '7')
