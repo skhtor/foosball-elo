@@ -8,13 +8,27 @@ function PlayerStandingsTable({ tournament, settled = false }) {
 
   if (rows.length === 0) return null
 
+  // Nobody has played: a list of players, not a ranking.
+  if (rows.every((r) => r.played === 0)) {
+    return (
+      <div className="table-wrap">
+        <ul className="entrant-list" aria-label="Players">
+          {rows.map((r) => (
+            <li key={r.player_id}>{r.name}</li>
+          ))}
+        </ul>
+        <p className="muted">Rankings start after the first round. Points are goals scored by your team.</p>
+      </div>
+    )
+  }
+
   return (
     <div className="table-wrap">
       <table className="standings">
         <caption className="visually-hidden">Player table</caption>
         <thead>
           <tr>
-            <th scope="col">#</th>
+            <th scope="col" className="rank">#</th>
             <th scope="col">Player</th>
             <th scope="col" className="num">P</th>
             <th scope="col" className="num">W</th>
@@ -28,7 +42,7 @@ function PlayerStandingsTable({ tournament, settled = false }) {
             const extra = [r.tiebreak ? TIEBREAK_LABELS[r.tiebreak] : '', r.sat_out > 0 ? `Sat out ${r.sat_out}` : ''].filter(Boolean)
             return (
               <tr key={r.player_id} className={cut && i === cut - 1 && cut < rows.length ? 'cut-line' : undefined}>
-                <td className="num">{r.rank}</td>
+                <td className="rank">{r.rank}</td>
                 <th scope="row">
                   <span className="team-name">{r.name}</span>
                   {(through || extra.length > 0) && (

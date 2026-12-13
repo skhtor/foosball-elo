@@ -116,7 +116,8 @@ describe('current round', () => {
     expect(within(card).getByText('Ann + Dee')).toBeTruthy()
     expect(within(card).getByText('Ben + Cy')).toBeTruthy()
     expect(within(card).getByText('Eve sits out this round.')).toBeTruthy()
-    expect(screen.getByText(/Rotating partners · Doubles · Round 1 of 3/)).toBeTruthy()
+    expect(screen.getByText('Round 1 of 3', { selector: '.stage-line' })).toBeTruthy()
+    expect(screen.getByText('Doubles, rotating partners')).toBeTruthy()
 
     await userEvent.type(within(card).getByLabelText('Ann + Dee score'), '10')
     await userEvent.type(within(card).getByLabelText('Ben + Cy score'), '7')
@@ -197,7 +198,7 @@ describe('current round', () => {
     renderPage(true)
     const card = (await screen.findByRole('heading', { name: 'Round 1 of 3' })).closest('section')
     expect(within(card).queryByRole('button', { name: /Save table/ })).toBeNull()
-    expect(screen.queryByRole('heading', { name: 'Manage tournament' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Manage tournament' })).toBeNull()
   })
 })
 
@@ -267,6 +268,7 @@ describe('table and rounds', () => {
     on('GET', '/tournaments/7', [200, rot()])
     on('PUT', '/tournaments/7/rounds', [200, rot({ rounds: 5 })])
     renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Manage tournament' }))
     const input = await screen.findByLabelText('Rounds')
     await userEvent.clear(input)
     await userEvent.type(input, '16')
@@ -286,9 +288,11 @@ describe('end of the rounds', () => {
   it('names the champion when there is no final', async () => {
     on('GET', '/tournaments/7', [200, rot({
       rounds: 1, rotating_matches: doneMatches, finished: true, champion_player_id: P[0].id, champion_name: 'Ann',
+      player_standings: [0, 3, 1, 2, 4].map((i, k) => standing(i, k + 1, 10 - k, 5)),
     })])
     renderPage()
-    expect((await screen.findByLabelText('Result')).textContent).toContain('Champion: Ann')
+    const result = await screen.findByLabelText('Result')
+    expect(result.textContent).toContain('1stAnn')
     expect(screen.queryByRole('heading', { name: /^Round 1 of/ })).toBeNull()
   })
 

@@ -191,6 +191,7 @@ describe('live updates', () => {
       return new Response(JSON.stringify(current), { status: 200, headers: { 'Content-Type': 'application/json' } })
     })
     await openLive()
+    await userEvent.click(screen.getByRole('button', { name: 'Manage tournament' }))
     await userEvent.click(screen.getByRole('button', { name: 'Delete tournament' }))
     const buttons = screen.getAllByRole('button', { name: 'Delete tournament' })
     await userEvent.click(buttons[buttons.length - 1])

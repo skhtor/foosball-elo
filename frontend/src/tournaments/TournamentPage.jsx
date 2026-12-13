@@ -5,8 +5,10 @@ import ErrorBanner from '../components/ErrorBanner'
 import Toast from '../components/Toast'
 import ConfirmDialog from '../components/ConfirmDialog'
 import ResultDialog from '../components/ResultDialog'
+import Disclosure from '../components/Disclosure'
+import Podium from './Podium'
 import { ApiError, del, errorMessage, get, post, put } from '../api'
-import { FORMAT_LABELS, isRotating, matchById, namesById, rotatingMatchById, stageText, teamName } from './format'
+import { formatLine, isRotating, matchById, namesById, rotatingMatchById, stageLine, teamName } from './format'
 import NextUp from './NextUp'
 import KnockoutCut from './KnockoutCut'
 import Bracket from './Bracket'
@@ -43,6 +45,7 @@ function TournamentPage({ readOnly = false }) {
   const [confirm, setConfirm] = useState(null) // { kind, match, winner, scores, undone }
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deleted, setDeleted] = useState(false) // deleted by someone else while open
+  const [manageToggled, setManageToggled] = useState(null) // null: follow the default (open once finished or archived)
   const deletingRef = useRef(false)
   const navigate = useNavigate()
 
@@ -342,14 +345,16 @@ function TournamentPage({ readOnly = false }) {
         <p><Link to="/tournaments" className="back-link">‹ Tournaments</Link></p>
         <header className="tournament-header">
           <h1>{t.name}</h1>
-          <p className="muted">
-            {FORMAT_LABELS[t.format]} · {t.game_type === 'doubles' ? 'Doubles' : 'Singles'} · {stageText(t)}
-          </p>
-          {live !== 'off' && (
-            <p className={live === 'live' ? 'status-live' : 'muted'} aria-live="polite">
-              {live === 'live' ? 'Live' : 'Reconnecting...'}
-            </p>
-          )}
+          <div className="stage-row">
+            <p className="stage-line">{stageLine(t)}</p>
+            {live !== 'off' && !t.finished && (
+              <p className={live === 'live' ? 'status-live' : 'muted'} aria-live="polite">
+                {live === 'live' && <span className="live-dot" aria-hidden="true" />}
+                <span>{live === 'live' ? 'Live' : 'Reconnecting...'}</span>
+              </p>
+            )}
+          </div>
+          <p className="muted">{formatLine(t)}</p>
         </header>
 
         <ErrorBanner message={error} onDismiss={() => setError('')} />
@@ -369,16 +374,7 @@ function TournamentPage({ readOnly = false }) {
           </div>
         )}
 
-        {t.finished && (
-          <section className="champion" aria-label="Result">
-            {t.champion_name ? (
-              <p className="champion-text">Champion: <strong>{t.champion_name}</strong></p>
-            ) : (
-              <p className="champion-text">Finished, with a shared first place.</p>
-            )}
-            {t.third_place_name && <p>3rd place: <strong>{t.third_place_name}</strong></p>}
-          </section>
-        )}
+        {t.finished && <Podium tournament={t} />}
 
         {rotating && t.stage === 'rotating' ? (
           showFinalCut ? (
@@ -417,24 +413,29 @@ function TournamentPage({ readOnly = false }) {
         </div>
 
         {!readOnly && (
-          <section className="section manage" aria-labelledby="manage-title">
-            <h2 id="manage-title">Manage tournament</h2>
-            {rotating && t.stage === 'rotating' && !t.archived_at && (
-              <RoundsControl key={t.rounds} tournament={t} busy={busy} onSave={setRounds} />
-            )}
-            <p className="muted">
-              Archive hides it from the list and keeps its games in the ratings. Delete removes it and its games.
-            </p>
-            <div className="button-row">
-              {!t.archived_at && (
-                <button type="button" className="btn btn-secondary" onClick={() => setArchived(true)} disabled={busy}>
-                  Archive tournament
-                </button>
+          <section className="section manage" aria-label="Manage tournament">
+            <Disclosure
+              summary="Manage tournament"
+              open={manageToggled ?? Boolean(t.finished || t.archived_at)}
+              onToggle={setManageToggled}
+            >
+              {rotating && t.stage === 'rotating' && !t.archived_at && (
+                <RoundsControl key={t.rounds} tournament={t} busy={busy} onSave={setRounds} />
               )}
-              <button type="button" className="btn btn-danger-quiet" onClick={() => setConfirmDelete(true)} disabled={busy}>
-                Delete tournament
-              </button>
-            </div>
+              <p className="muted">
+                Archive hides it from the list and keeps its games in the ratings. Delete removes it and its games.
+              </p>
+              <div className="button-row">
+                {!t.archived_at && (
+                  <button type="button" className="btn btn-secondary" onClick={() => setArchived(true)} disabled={busy}>
+                    Archive tournament
+                  </button>
+                )}
+                <button type="button" className="btn btn-danger-quiet" onClick={() => setConfirmDelete(true)} disabled={busy}>
+                  Delete tournament
+                </button>
+              </div>
+            </Disclosure>
           </section>
         )}
       </main>

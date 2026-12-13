@@ -391,7 +391,7 @@ describe('spectator view', () => {
     on('GET', '/tournaments/7', [200, koFinished()])
     renderPage(true)
     const result = await screen.findByRole('region', { name: 'Result' })
-    expect(result.textContent).toContain('Champion: Ann')
+    expect(result.textContent).toContain('1stAnn')
     expect(screen.queryByRole('button', { name: /won$/ })).toBeNull()
     expect(screen.queryByRole('button', { name: /Semifinal 1/ })).toBeNull()
   })
@@ -552,7 +552,8 @@ describe('archiving and deleting', () => {
     on('POST', '/tournaments/7/unarchive', [200, ko()])
     renderPage()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Archive tournament' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Manage tournament' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Archive tournament' }))
     expect(calls('POST', '/archive')).toHaveLength(1)
     expect((await screen.findByRole('note')).textContent).toContain('Archived.')
     expect(screen.queryByLabelText('Ann score')).toBeNull()
@@ -567,7 +568,8 @@ describe('archiving and deleting', () => {
   it('says a tournament with no games leaves ratings alone', async () => {
     on('GET', '/tournaments/7', [200, ko()])
     renderPage()
-    await userEvent.click(await screen.findByRole('button', { name: 'Delete tournament' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Manage tournament' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Delete tournament' }))
     expect((await screen.findByRole('alertdialog')).textContent).toContain('ratings are not affected')
   })
 

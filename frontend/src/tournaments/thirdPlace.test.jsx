@@ -72,11 +72,17 @@ describe('match for 3rd place', () => {
     on('GET', '/tournaments/7', [200, ko({
       finished: true, champion_entrant_id: 1, champion_name: 'Ann', third_place_entrant_id: 3, third_place_name: 'Cy',
       next_match_ids: [],
+      matches: [
+        m(11, 1, 0, 'Semifinal 1', 1, 4, { winner: 1 }),
+        m(12, 1, 1, 'Semifinal 2', 2, 3, { winner: 2 }),
+        m(13, 2, 0, 'Final', 1, 2, { winner: 1 }),
+        m(14, 2, 1, 'Match for 3rd place', 4, 3, { winner: 3 }),
+      ],
     })])
     renderPage()
     const result = await screen.findByLabelText('Result')
-    expect(result.textContent).toContain('Champion: Ann')
-    expect(result.textContent).toContain('3rd place: Cy')
+    expect(result.textContent).toContain('1stAnn')
+    expect(result.textContent).toContain('3rdCy')
   })
 
   it('is offered at setup and sent when ticked', async () => {

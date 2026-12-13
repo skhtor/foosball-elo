@@ -14,13 +14,29 @@ function StandingsTable({ tournament }) {
 
   if (rows.length === 0) return null
 
+  // Nobody has played: a list of entrants, not a ranking.
+  if (rows.every((r) => r.played === 0)) {
+    return (
+      <div className="table-wrap">
+        <ul className="entrant-list" aria-label="Teams">
+          {rows.map((r) => (
+            <li key={r.entrant_id}>{names[r.entrant_id]}</li>
+          ))}
+        </ul>
+        <p className="muted">
+          Rankings start after the first match.{cut ? ` Top ${cut} go through to the knockout.` : ''}
+        </p>
+      </div>
+    )
+  }
+
   return (
     <div className="table-wrap">
       <table className="standings">
         <caption className="visually-hidden">Round robin table</caption>
         <thead>
           <tr>
-            <th scope="col">#</th>
+            <th scope="col" className="rank">#</th>
             <th scope="col">Team</th>
             <th scope="col" className="num">P</th>
             <th scope="col" className="num">W</th>
@@ -31,7 +47,7 @@ function StandingsTable({ tournament }) {
         <tbody>
           {rows.map((r, i) => (
             <tr key={r.entrant_id} className={cut && i === cut - 1 ? 'cut-line' : undefined}>
-              <td className="num">{r.rank}</td>
+              <td className="rank">{r.rank}</td>
               <th scope="row">
                 <span className="team-name">{names[r.entrant_id]}</span>
                 {(settled && r.qualifies) || (anyTiebreak && r.tiebreak) ? (

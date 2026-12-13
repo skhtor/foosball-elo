@@ -8,11 +8,32 @@
 }
 
 .tournament-header {
+  display: grid;
+  justify-items: start;
+  gap: var(--step);
+}
+
+.stage-row {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  justify-content: space-between;
-  gap: calc(var(--step) * 2);
+  gap: var(--step) calc(var(--step) * 3);
+}
+
+.stage-line {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.live-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: var(--step);
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: middle;
 }
 
 .back-link {
@@ -23,7 +44,6 @@
 
 .next-up,
 .cut,
-.champion,
 .empty,
 .setup {
   background: var(--surface);
@@ -90,13 +110,52 @@
   padding-left: 1.2em;
 }
 
-.champion {
+.podium {
+  background: var(--surface);
+  border: 1px solid var(--line);
   border-top: 4px solid var(--felt);
+  border-radius: var(--radius);
+  padding: calc(var(--step) * 5);
 }
 
-.champion-text {
+.podium-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: calc(var(--step) * 3);
+}
+
+.podium-place {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--step) calc(var(--step) * 3);
   font-family: var(--font-display);
-  font-size: 24px;
+  font-weight: 600;
+  font-size: 20px;
+}
+
+.podium-first {
+  font-size: 32px;
+  font-weight: 700;
+}
+
+.podium-rank {
+  min-width: 2.5em;
+  color: var(--muted);
+  font-size: 0.7em;
+  font-weight: 700;
+}
+
+.podium-score {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.podium-none {
+  font-family: var(--font-display);
+  font-size: 20px;
 }
 
 /* ---------- tabs ---------- */
@@ -242,6 +301,21 @@
 .standings tr.cut-line td,
 .standings tr.cut-line th {
   border-bottom: 3px solid var(--felt);
+}
+
+.standings .rank {
+  width: 2.5em;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+
+.entrant-list {
+  list-style: none;
+  margin: 0 0 calc(var(--step) * 3);
+  padding: 0;
+  display: grid;
+  gap: var(--step);
+  font-weight: 600;
 }
 
 .team-name {
