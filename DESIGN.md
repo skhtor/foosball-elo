@@ -57,7 +57,8 @@ Shared styles are in `frontend/src/App.css`; tournament-only styles in `tourname
 - **Live status**: a muted "Live" / "Reconnecting..." line on tournament pages (`aria-live`); the
   page keeps its content while reconnecting.
 - **Stats**: `.stat-grid` of `dt`/`dd` cards; recent form as W/L badges with text for screen readers.
-- **Game history row**: meta line, then both teams with rating changes; winners bold and marked "✓ Won".
+- **Game history row**: meta line, then both teams with rating changes and the score between them (games saved before scores were required show no score); winners bold and marked "✓ Won".
+- **Games page score fields**: each team block holds its own score field ("Ann + Ben score") under the player pickers; there is no winner choice. Record game stays enabled, and a problem shows under the fields with focus moved to the first thing to fix. A saved game shows a toast with Undo; correcting a game uses `ResultDialog`.
 - **Tournament**: "Next up" card, match box, round pager (phone), bracket tree (tablet and up),
   standings table with a cut line, checklist row, team chip, and a muted "avg N" rating on each
   doubles team during setup.
