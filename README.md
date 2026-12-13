@@ -79,8 +79,8 @@ start the API without migrating.
 - `DELETE /api/players/{id}` - Delete a player with no games (409 otherwise; archive instead)
 - `GET /api/games` - List games, newest first. Page with `limit`, `before` (the last game's
   `played_at`) and `before_id`. Filter with `player_id`.
-- `POST /api/games` - Record game and update ratings. Optional `played_at` places a late entry.
-- `PUT /api/games/{id}` - Correct a game's scores
+- `POST /api/games` - Record game and update ratings. Both team `score`s are required (400 "enter both scores" otherwise; no negatives or ties). Optional `played_at` places a late entry.
+- `PUT /api/games/{id}` - Correct a game's scores: `{"team1_score", "team2_score"}`, both required
 - `DELETE /api/games/{id}` - Undo a game
 - `GET /api/leaderboard` - Get current rankings
 
@@ -131,7 +131,7 @@ towards ratings.
   final once every round is played (409 with `details.tied_player_ids` if players are tied for the
   last place)
 - `POST /api/tournaments/{id}/matches/{matchID}/result` - `{"winner_entrant_id", "score_a", "score_b"}`;
-  scores are optional (both or neither)
+  both scores are required and the winner must have the higher score (400 "enter both scores" otherwise)
 - `PUT /api/tournaments/{id}/matches/{matchID}/result` - Correct a result. If a knockout winner
   changes and later matches were played with the old winner, it returns 409 listing them in
   `details.undone`; repeat with `?confirm=true` to clear them. `?preview=true` lists them without saving.
@@ -145,6 +145,9 @@ towards ratings.
   `?confirm=true` (`?preview=true` lists it in `undone`)
 - `PUT /api/tournaments/{id}/rounds` - `{"rounds": 1-15}`: add rounds (drawn straight away if the
   last one is finished) or end early (removes drawn rounds with no results)
+
+Every game object has `score_recorded`. It is `false` only for games from before scores were required
+(an invented 10-0 or a winner-only result); correcting such a game's scores sets it to `true`.
 
 Tournament games can't be edited or deleted through `/api/games`; use the tournament endpoints.
 
