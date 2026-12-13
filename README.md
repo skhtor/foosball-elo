@@ -143,6 +143,17 @@ towards ratings.
 - `PUT /api/tournaments/{id}/rounds` - `{"rounds": 1-15}`: add rounds (drawn straight away if the
   last one is finished) or end early (removes drawn rounds with no results)
 
+Game clock and live score (any format):
+- Create with `"game_minutes": 1-60` for a time limit per game, or change it with
+  `PUT /api/tournaments/{id}/game-minutes` `{"minutes": n}` (`null` removes it).
+- `POST /api/tournaments/{id}/{matches|rotating}/{matchID}/clock` `{"action": "start|pause|resume|reset"}`.
+  Each match then has `clock`: `started_at`, `paused_at`, `paused_ms`, `running` and `elapsed_ms`
+  (playing time at the detail's `server_time`). Time's up is a signal only; enter the score as usual.
+- `POST /api/tournaments/{id}/{matches|rotating}/{matchID}/live-score` `{"team": "a|b", "delta": 1|-1}`
+  keeps a running tally in `live_score_a` / `live_score_b` (never below 0).
+- These never create games or change ratings. Entering or undoing a result resets the clock and
+  tally. Only matches that can be played now accept them.
+
 Tournament games can't be edited or deleted through `/api/games`; use the tournament endpoints.
 
 ## Example API Calls

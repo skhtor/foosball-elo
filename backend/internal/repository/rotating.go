@@ -96,9 +96,9 @@ func (r *Repository) createRotating(ctx context.Context, name string, req models
 
 	var id int
 	if err := tx.QueryRow(ctx, `
-		INSERT INTO tournaments (name, game_type, format, advance_count, stage, rounds)
-		VALUES ($1, 'doubles', $2, $3, $4, $5) RETURNING id`,
-		name, string(tournament.FormatRotatingPartners), final, string(tournament.StageRotating), *req.Rounds).Scan(&id); err != nil {
+		INSERT INTO tournaments (name, game_type, format, advance_count, stage, rounds, game_minutes)
+		VALUES ($1, 'doubles', $2, $3, $4, $5, $6) RETURNING id`,
+		name, string(tournament.FormatRotatingPartners), final, string(tournament.StageRotating), *req.Rounds, req.GameMinutes).Scan(&id); err != nil {
 		return nil, err
 	}
 	for i, p := range order {
@@ -155,7 +155,8 @@ func loadRotating(ctx context.Context, q querier, st *tournamentState) error {
 
 	rows, err = q.Query(ctx, `
 		SELECT m.id, m.round, m.court, m.a1, m.a2, m.b1, m.b2, COALESCE(m.game_id, 0),
-		       COALESCE(sc.a, 0), COALESCE(sc.b, 0), g.played_at
+		       COALESCE(sc.a, 0), COALESCE(sc.b, 0), g.played_at,
+		       m.clock_started_at, m.clock_paused_at, m.clock_paused_ms, m.live_score_a, m.live_score_b
 		FROM tournament_rotating_matches m
 		LEFT JOIN games g ON g.id = m.game_id
 		LEFT JOIN LATERAL (
@@ -171,10 +172,13 @@ func loadRotating(ctx context.Context, q querier, st *tournamentState) error {
 	for rows.Next() {
 		var g tournament.RotatingGame
 		var playedAt *time.Time
+		var live liveState
 		if err := rows.Scan(&g.ID, &g.Round, &g.Court, &g.A[0], &g.A[1], &g.B[0], &g.B[1], &g.GameID,
-			&g.ScoreA, &g.ScoreB, &playedAt); err != nil {
+			&g.ScoreA, &g.ScoreB, &playedAt,
+			&live.StartedAt, &live.PausedAt, &live.PausedMS, &live.ScoreA, &live.ScoreB); err != nil {
 			return err
 		}
+		st.RotatingLive[g.ID] = live
 		st.Rotating = append(st.Rotating, g)
 		if playedAt != nil {
 			st.RotatingPlayedAt[g.ID] = *playedAt
@@ -239,6 +243,9 @@ func buildRotatingDetail(st *tournamentState, d *models.TournamentDetail) {
 			ID: g.ID, Round: g.Round, Court: g.Court, Label: tournament.RotatingLabel(g),
 			TeamA: st.team(g.A), TeamB: st.team(g.B), GameID: nullID(g.GameID),
 		}
+		live := st.RotatingLive[g.ID]
+		rm.Clock = live.clock(d.ServerTime)
+		rm.LiveScoreA, rm.LiveScoreB = live.ScoreA, live.ScoreB
 		if g.Played() {
 			a, b := g.ScoreA, g.ScoreB
 			rm.ScoreA, rm.ScoreB = &a, &b
@@ -448,7 +455,7 @@ func (r *Repository) RecordRotatingResult(ctx context.Context, tournamentID, mat
 	if err != nil {
 		return nil, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE tournament_rotating_matches SET game_id = $2 WHERE id = $1`, g.ID, gameID); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE tournament_rotating_matches SET game_id = $2, `+clearClockSQL+` WHERE id = $1`, g.ID, gameID); err != nil {
 		return nil, err
 	}
 	st.Rotating[i].GameID, st.Rotating[i].ScoreA, st.Rotating[i].ScoreB = gameID, a, b
@@ -520,7 +527,7 @@ func (r *Repository) UndoRotatingResult(ctx context.Context, tournamentID, match
 	if _, err := tx.Exec(ctx, `DELETE FROM tournament_rotating_matches WHERE tournament_id = $1 AND round > $2`, st.ID, g.Round); err != nil {
 		return nil, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE tournament_rotating_matches SET game_id = NULL WHERE id = $1`, g.ID); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE tournament_rotating_matches SET game_id = NULL, `+clearClockSQL+` WHERE id = $1`, g.ID); err != nil {
 		return nil, err
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM games WHERE id = $1`, g.GameID); err != nil {

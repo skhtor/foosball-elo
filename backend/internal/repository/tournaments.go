@@ -37,15 +37,18 @@ type tournamentState struct {
 	CreatedAt    time.Time
 	ArchivedAt   *time.Time
 	Rounds       *int // rotating_partners only
+	GameMinutes  *int
 
 	Entrants []tournamentEntrant // seed order
 	Matches  []tournament.Match
 	PlayedAt map[int]time.Time // by match ID
+	Live     map[int]liveState // by match ID
 
 	// Rotating partners only.
 	Roster           []models.RosterPlayer // seed order
 	Rotating         []tournament.RotatingGame
 	RotatingPlayedAt map[int]time.Time // by rotating match ID
+	RotatingLive     map[int]liveState // by rotating match ID
 }
 
 type tournamentEntrant struct {
@@ -89,6 +92,9 @@ func (st *tournamentState) matchIndex(matchID int) int {
 func (r *Repository) CreateTournament(ctx context.Context, req models.CreateTournamentRequest) (*models.TournamentDetail, error) {
 	name, err := cleanName(req.Name)
 	if err != nil {
+		return nil, err
+	}
+	if err := validGameMinutes(req.GameMinutes); err != nil {
 		return nil, err
 	}
 	format := tournament.Format(req.Format)
@@ -166,8 +172,8 @@ func (r *Repository) CreateTournament(ctx context.Context, req models.CreateTour
 
 	var id int
 	if err := tx.QueryRow(ctx,
-		`INSERT INTO tournaments (name, game_type, format, advance_count, stage) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-		name, req.GameType, string(format), advance, string(format.FirstStage())).Scan(&id); err != nil {
+		`INSERT INTO tournaments (name, game_type, format, advance_count, stage, game_minutes) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+		name, req.GameType, string(format), advance, string(format.FirstStage()), req.GameMinutes).Scan(&id); err != nil {
 		return nil, err
 	}
 
@@ -299,11 +305,14 @@ func (r *Repository) ListTournaments(ctx context.Context, includeArchived bool) 
 }
 
 func loadTournament(ctx context.Context, q querier, id int) (*tournamentState, error) {
-	st := &tournamentState{ID: id, PlayedAt: make(map[int]time.Time), RotatingPlayedAt: make(map[int]time.Time)}
+	st := &tournamentState{
+		ID: id, PlayedAt: make(map[int]time.Time), RotatingPlayedAt: make(map[int]time.Time),
+		Live: make(map[int]liveState), RotatingLive: make(map[int]liveState),
+	}
 	var format, stage string
 	err := q.QueryRow(ctx,
-		`SELECT name, game_type, format, advance_count, stage, version, created_at, archived_at, rounds FROM tournaments WHERE id = $1`, id,
-	).Scan(&st.Name, &st.GameType, &format, &st.AdvanceCount, &stage, &st.Version, &st.CreatedAt, &st.ArchivedAt, &st.Rounds)
+		`SELECT name, game_type, format, advance_count, stage, version, created_at, archived_at, rounds, game_minutes FROM tournaments WHERE id = $1`, id,
+	).Scan(&st.Name, &st.GameType, &format, &st.AdvanceCount, &stage, &st.Version, &st.CreatedAt, &st.ArchivedAt, &st.Rounds, &st.GameMinutes)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, notFound("tournament not found")
 	}
@@ -349,7 +358,8 @@ func loadTournament(ctx context.Context, q querier, id int) (*tournamentState, e
 		SELECT m.id, m.stage, m.round, m.slot,
 		       COALESCE(m.entrant_a, 0), COALESCE(m.entrant_b, 0), COALESCE(m.winner, 0),
 		       m.bye, COALESCE(m.game_id, 0), m.score_recorded,
-		       COALESCE(sc.a, 0), COALESCE(sc.b, 0), g.played_at
+		       COALESCE(sc.a, 0), COALESCE(sc.b, 0), g.played_at,
+		       m.clock_started_at, m.clock_paused_at, m.clock_paused_ms, m.live_score_a, m.live_score_b
 		FROM tournament_matches m
 		LEFT JOIN games g ON g.id = m.game_id
 		LEFT JOIN LATERAL (
@@ -366,10 +376,13 @@ func loadTournament(ctx context.Context, q querier, id int) (*tournamentState, e
 		var m tournament.Match
 		var stage string
 		var playedAt *time.Time
+		var live liveState
 		if err := rows.Scan(&m.ID, &stage, &m.Round, &m.Slot, &m.A, &m.B, &m.Winner,
-			&m.Bye, &m.GameID, &m.ScoreRecorded, &m.ScoreA, &m.ScoreB, &playedAt); err != nil {
+			&m.Bye, &m.GameID, &m.ScoreRecorded, &m.ScoreA, &m.ScoreB, &playedAt,
+			&live.StartedAt, &live.PausedAt, &live.PausedMS, &live.ScoreA, &live.ScoreB); err != nil {
 			return nil, err
 		}
+		st.Live[m.ID] = live
 		m.Stage = tournament.Stage(stage)
 		st.Matches = append(st.Matches, m)
 		if playedAt != nil {
@@ -385,8 +398,9 @@ func buildDetail(st *tournamentState) *models.TournamentDetail {
 			ID: st.ID, Name: st.Name, GameType: st.GameType, Format: string(st.Format),
 			AdvanceCount: st.AdvanceCount, Stage: string(st.Stage), Version: st.Version,
 			CreatedAt: st.CreatedAt, EntrantCount: len(st.Entrants), ArchivedAt: st.ArchivedAt,
-			Rounds: st.Rounds,
+			Rounds: st.Rounds, GameMinutes: st.GameMinutes,
 		},
+		ServerTime:   now(),
 		Entrants:     make([]models.TournamentEntrant, 0, len(st.Entrants)),
 		Matches:      make([]models.TournamentMatch, 0, len(st.Matches)),
 		Standings:    []models.TournamentStanding{},
@@ -418,6 +432,9 @@ func buildDetail(st *tournamentState) *models.TournamentDetail {
 			EntrantA: nullID(m.A), EntrantB: nullID(m.B), Winner: nullID(m.Winner),
 			Bye: m.Bye, GameID: nullID(m.GameID), ScoreRecorded: m.ScoreRecorded,
 		}
+		live := st.Live[m.ID]
+		tm.Clock = live.clock(d.ServerTime)
+		tm.LiveScoreA, tm.LiveScoreB = live.ScoreA, live.ScoreB
 		if m.GameID != 0 {
 			a, b := m.ScoreA, m.ScoreB
 			tm.ScoreA, tm.ScoreB = &a, &b
@@ -794,7 +811,8 @@ func (r *Repository) finishMatchWrite(ctx context.Context, tx pgx.Tx, st *tourna
 		}
 		if _, err := tx.Exec(ctx, `
 			UPDATE tournament_matches
-			SET entrant_a = $2, entrant_b = $3, winner = $4, game_id = $5, score_recorded = $6
+			SET entrant_a = $2, entrant_b = $3, winner = $4, game_id = $5, score_recorded = $6,
+			    clock_started_at = NULL, clock_paused_at = NULL, clock_paused_ms = 0, live_score_a = 0, live_score_b = 0
 			WHERE id = $1`,
 			a.ID, nullID(a.A), nullID(a.B), nullID(a.Winner), nullID(a.GameID), a.ScoreRecorded); err != nil {
 			return err

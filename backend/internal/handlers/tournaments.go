@@ -260,3 +260,76 @@ func (h *Handler) SetRotatingRounds(w http.ResponseWriter, r *http.Request) {
 	h.publishDetail(t)
 	respondJSON(w, http.StatusOK, t)
 }
+
+// SetGameMinutes: PUT /tournaments/{id}/game-minutes {"minutes": 1-60 or null}
+func (h *Handler) SetGameMinutes(w http.ResponseWriter, r *http.Request) {
+	id, ok := idParam(w, r)
+	if !ok {
+		return
+	}
+	var req models.SetGameMinutesRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	t, err := h.repo.SetGameMinutes(r.Context(), id, req)
+	if err != nil {
+		respondRepoErr(w, err)
+		return
+	}
+	h.publishDetail(t)
+	respondJSON(w, http.StatusOK, t)
+}
+
+// MatchClock and RotatingClock: POST /tournaments/{id}/{matches|rotating}/{matchID}/clock
+func (h *Handler) MatchClock(w http.ResponseWriter, r *http.Request) {
+	h.clock(w, r, repository.KindMatch)
+}
+
+func (h *Handler) RotatingClock(w http.ResponseWriter, r *http.Request) {
+	h.clock(w, r, repository.KindRotating)
+}
+
+func (h *Handler) clock(w http.ResponseWriter, r *http.Request, kind repository.MatchKind) {
+	tid, mid, ok := matchParams(w, r)
+	if !ok {
+		return
+	}
+	var req models.ClockRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	t, err := h.repo.Clock(r.Context(), tid, kind, mid, req)
+	if err != nil {
+		respondRepoErr(w, err)
+		return
+	}
+	h.publishDetail(t)
+	respondJSON(w, http.StatusOK, t)
+}
+
+// MatchLiveScore and RotatingLiveScore: POST /tournaments/{id}/{matches|rotating}/{matchID}/live-score
+func (h *Handler) MatchLiveScore(w http.ResponseWriter, r *http.Request) {
+	h.liveScore(w, r, repository.KindMatch)
+}
+
+func (h *Handler) RotatingLiveScore(w http.ResponseWriter, r *http.Request) {
+	h.liveScore(w, r, repository.KindRotating)
+}
+
+func (h *Handler) liveScore(w http.ResponseWriter, r *http.Request, kind repository.MatchKind) {
+	tid, mid, ok := matchParams(w, r)
+	if !ok {
+		return
+	}
+	var req models.LiveScoreRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	t, err := h.repo.LiveScore(r.Context(), tid, kind, mid, req)
+	if err != nil {
+		respondRepoErr(w, err)
+		return
+	}
+	h.publishDetail(t)
+	respondJSON(w, http.StatusOK, t)
+}

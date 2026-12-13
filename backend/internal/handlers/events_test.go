@@ -49,6 +49,11 @@ func newLiveEnv(t *testing.T, heartbeat time.Duration) *liveEnv {
 	r.Post("/tournaments/{id}/rotating/{matchID}/result", h.RecordRotatingResult)
 	r.Put("/tournaments/{id}/rotating/{matchID}/result", h.CorrectRotatingResult)
 	r.Delete("/tournaments/{id}/rotating/{matchID}/result", h.UndoRotatingResult)
+	r.Put("/tournaments/{id}/game-minutes", h.SetGameMinutes)
+	r.Post("/tournaments/{id}/matches/{matchID}/clock", h.MatchClock)
+	r.Post("/tournaments/{id}/matches/{matchID}/live-score", h.MatchLiveScore)
+	r.Post("/tournaments/{id}/rotating/{matchID}/clock", h.RotatingClock)
+	r.Post("/tournaments/{id}/rotating/{matchID}/live-score", h.RotatingLiveScore)
 
 	srv := httptest.NewServer(r)
 	t.Cleanup(srv.Close)
@@ -448,4 +453,24 @@ func TestEventsRotatingPartnersWrites(t *testing.T) {
 
 	e.mustDo(t, http.MethodPost, fmt.Sprintf("/tournaments/%d/rotating/abc/result", d.ID), `{}`, http.StatusBadRequest)
 	e.mustDo(t, http.MethodPost, fmt.Sprintf("/tournaments/%d/rotating/999999/result", d.ID), `{"score_a":10,"score_b":1}`, http.StatusNotFound)
+}
+
+func TestEventsClockAndLiveScoreWrites(t *testing.T) {
+	e := newLiveEnv(t, time.Hour)
+	d := e.tournament(t, "knockout")
+	s := e.open(t, d.ID)
+	s.expectChanged(t, d.ID, d.Version)
+
+	m := d.NextMatchIDs[0]
+	e.mustDo(t, http.MethodPut, fmt.Sprintf("/tournaments/%d/game-minutes", d.ID), `{"minutes":5}`, http.StatusOK)
+	s.expectChanged(t, d.ID, d.Version+1)
+	e.mustDo(t, http.MethodPost, fmt.Sprintf("/tournaments/%d/matches/%d/clock", d.ID, m), `{"action":"start"}`, http.StatusOK)
+	s.expectChanged(t, d.ID, d.Version+2)
+	e.mustDo(t, http.MethodPost, fmt.Sprintf("/tournaments/%d/matches/%d/live-score", d.ID, m), `{"team":"a","delta":1}`, http.StatusOK)
+	s.expectChanged(t, d.ID, d.Version+3)
+
+	e.mustDo(t, http.MethodPost, fmt.Sprintf("/tournaments/%d/matches/%d/clock", d.ID, m), `{"action":"start"}`, http.StatusConflict)
+	e.mustDo(t, http.MethodPost, fmt.Sprintf("/tournaments/%d/matches/%d/live-score", d.ID, m), `{"team":"x","delta":1}`, http.StatusBadRequest)
+	e.mustDo(t, http.MethodPut, fmt.Sprintf("/tournaments/%d/game-minutes", d.ID), `{"minutes":0}`, http.StatusBadRequest)
+	e.mustDo(t, http.MethodPost, fmt.Sprintf("/tournaments/%d/rotating/%d/clock", d.ID, m), `{"action":"start"}`, http.StatusConflict)
 }

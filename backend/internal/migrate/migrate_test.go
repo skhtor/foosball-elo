@@ -13,7 +13,7 @@ import (
 	"github.com/sassoonkuyumcian/foosball-elo/migrations"
 )
 
-var versions = []string{"001_init", "002_replay_foundation", "003_tournaments", "004_tournament_archive", "005_rotating_partners"}
+var versions = []string{"001_init", "002_replay_foundation", "003_tournaments", "004_tournament_archive", "005_rotating_partners", "006_game_clock"}
 
 func TestFreshSchemaAndSecondRun(t *testing.T) {
 	ctx := context.Background()
