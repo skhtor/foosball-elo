@@ -5,13 +5,19 @@ import ErrorBanner from '../components/ErrorBanner'
 import Toast from '../components/Toast'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { ApiError, del, errorMessage, get, post, put } from '../api'
-import { FORMAT_LABELS, matchById, namesById, stageText } from './format'
+import { FORMAT_LABELS, isRotating, matchById, namesById, rotatingMatchById, stageText, teamName } from './format'
 import NextUp from './NextUp'
 import KnockoutCut from './KnockoutCut'
 import Bracket from './Bracket'
 import StandingsTable from './StandingsTable'
 import MatchList from './MatchList'
 import MatchDialog from './MatchDialog'
+import RotatingRound from './RotatingRound'
+import RotatingRounds from './RotatingRounds'
+import RotatingMatchDialog from './RotatingMatchDialog'
+import PlayerStandingsTable from './PlayerStandingsTable'
+import FinalCut from './FinalCut'
+import RoundsControl from './RoundsControl'
 import useTournamentEvents from './useTournamentEvents'
 import '../tournaments.css'
 
@@ -21,14 +27,19 @@ import '../tournaments.css'
 //   tap "Ann won" -> POST result -> toast (Undo / Add score)
 //   open a match  -> MatchDialog -> PUT result --409 undone--> ConfirmDialog -> PUT ?confirm=true
 //                                -> Undo      --409 undone--> ConfirmDialog -> DELETE ?confirm=true
+//
+// Rotating partners: the current round's tables take both scores inline
+// (POST rotating result; finishing a round draws the next one). Played games
+// open RotatingMatchDialog to correct or undo; an undo that removes a later
+// round's draw needs the same confirm step.
 function TournamentPage({ readOnly = false }) {
   const { tournamentId } = useParams()
   const [t, setT] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [tab, setTab] = useState(null)
-  const [toast, setToast] = useState(null) // { matchId, message }
-  const [dialog, setDialog] = useState(null) // { matchId, focusScore }
+  const [toast, setToast] = useState(null) // { matchId, message, rotating }
+  const [dialog, setDialog] = useState(null) // { matchId, focusScore, rotating }
   const [dialogError, setDialogError] = useState('')
   const [confirm, setConfirm] = useState(null) // { kind, match, winner, scores, undone }
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -133,6 +144,65 @@ function TournamentPage({ readOnly = false }) {
       }
     })
 
+  // Returns an error message for the table's own form, or '' on success.
+  const recordRotating = (match, scores) =>
+    run(async () => {
+      try {
+        setT(await post(`${base}/rotating/${match.id}/result`, scores))
+        setError('')
+        setToast({
+          matchId: match.id,
+          rotating: true,
+          message: `Saved: ${teamName(match.team_a)} ${scores.score_a}–${scores.score_b} ${teamName(match.team_b)}.`,
+        })
+        return ''
+      } catch (err) {
+        load({ keepError: true })
+        return errorMessage(err)
+      }
+    })
+
+  const correctRotating = (match, scores) =>
+    run(async () => {
+      try {
+        setT(await put(`${base}/rotating/${match.id}/result`, scores))
+        setDialog(null)
+      } catch (err) {
+        setDialogError(errorMessage(err))
+      }
+    })
+
+  const undoRotating = (match, confirmed = false) =>
+    run(async () => {
+      try {
+        const change = await del(`${base}/rotating/${match.id}/result${confirmed ? '?confirm=true' : ''}`)
+        setT(change.tournament)
+        setDialog(null)
+        setConfirm(null)
+        setToast(null)
+      } catch (err) {
+        if (!confirmed && isUndoConflict(err)) {
+          setToast(null)
+          setConfirm({ kind: 'undo-rotating', match, undone: err.details.undone })
+          return
+        }
+        setConfirm(null)
+        if (dialog) setDialogError(errorMessage(err))
+        else setError(errorMessage(err))
+      }
+    })
+
+  const setRounds = (rounds) =>
+    run(async () => {
+      try {
+        setT(await put(`${base}/rounds`, { rounds }))
+        setError('')
+      } catch (err) {
+        setError(errorMessage(err))
+        load({ keepError: true })
+      }
+    })
+
   const startKnockout = () =>
     run(async () => {
       try {
@@ -175,11 +245,25 @@ function TournamentPage({ readOnly = false }) {
     else recordFromDialog(match, winnerId, scores)
   }
 
+  const saveRotatingFromDialog = async (match, scores) => {
+    setDialogError('')
+    if (match.game_id) return correctRotating(match, scores)
+    const failed = await recordRotating(match, scores)
+    if (failed) setDialogError(failed)
+    else setDialog(null)
+  }
+
   const openMatch = readOnly ? null : (id) => {
     // An old "Undo" must not stay around while another result is being changed.
     setToast(null)
     setDialogError('')
     setDialog({ matchId: id, focusScore: false })
+  }
+
+  const openRotating = readOnly ? null : (id) => {
+    setToast(null)
+    setDialogError('')
+    setDialog({ matchId: id, rotating: true })
   }
 
   const dismissToast = useCallback(() => setToast(null), [])
@@ -212,20 +296,34 @@ function TournamentPage({ readOnly = false }) {
   const names = namesById(t)
   // Archived tournaments are read-only until restored.
   const locked = readOnly || Boolean(t.archived_at)
-  const gameCount = t.matches.filter((m) => m.game_id).length
+  const rotating = isRotating(t)
+  const gameCount =
+    t.matches.filter((m) => m.game_id).length + (t.rotating_matches || []).filter((m) => m.game_id).length
   const hasRR = t.format !== 'knockout'
   const hasKO = t.format !== 'round_robin'
   const showCut = t.format === 'round_robin_knockout' && t.stage === 'round_robin' && t.next_match_ids.length === 0
-  // While the cut panel shows the final table, don't show it a second time.
-  const tabs = [
-    ...(hasKO ? [['bracket', 'Bracket']] : []),
-    ...(hasRR && !showCut ? [['table', 'Table']] : []),
-    ['games', 'Games'],
-  ]
+  // Rotating partners: every planned round drawn and played.
+  const roundsDone = rotating && t.next_rotating_match_ids.length === 0 && t.current_round >= t.rounds
+  const showFinalCut = rotating && t.stage === 'rotating' && Boolean(t.advance_count) && roundsDone
+  // While a cut panel shows the final table, don't show it a second time.
+  const tabs = rotating
+    ? [
+        ...(t.stage === 'knockout' ? [['bracket', 'Final']] : []),
+        ...(!showFinalCut ? [['table', 'Table']] : []),
+        ['rounds', 'Rounds'],
+      ]
+    : [
+        ...(hasKO ? [['bracket', 'Bracket']] : []),
+        ...(hasRR && !showCut ? [['table', 'Table']] : []),
+        ['games', 'Games'],
+      ]
   const preferred = tab || (t.stage === 'knockout' ? 'bracket' : hasRR ? 'table' : 'bracket')
-  const activeTab = tabs.some(([k]) => k === preferred) ? preferred : 'games'
+  const activeTab = tabs.some(([k]) => k === preferred) ? preferred : tabs[tabs.length - 1][0]
+  // Round results are locked once the final starts.
+  const roundsLocked = locked || (rotating && t.stage !== 'rotating')
 
-  const dialogMatch = dialog && matchById(t, dialog.matchId)
+  const dialogMatch = dialog && !dialog.rotating && matchById(t, dialog.matchId)
+  const dialogRotating = dialog && dialog.rotating && rotatingMatchById(t, dialog.matchId)
 
   return (
     <div className="app">
@@ -271,7 +369,13 @@ function TournamentPage({ readOnly = false }) {
           </section>
         )}
 
-        {showCut ? (
+        {rotating && t.stage === 'rotating' ? (
+          showFinalCut ? (
+            <FinalCut tournament={t} readOnly={locked} busy={busy} onStart={startKnockout} />
+          ) : (
+            <RotatingRound tournament={t} readOnly={locked} busy={busy} onSave={recordRotating} onSelectMatch={locked ? null : openRotating} />
+          )
+        ) : showCut ? (
           <KnockoutCut tournament={t} readOnly={locked} busy={busy} onStart={startKnockout} />
         ) : (
           <NextUp tournament={t} readOnly={locked} busy={busy} onRecord={record} />
@@ -295,13 +399,18 @@ function TournamentPage({ readOnly = false }) {
         </div>
         <div role="tabpanel" id={`panel-${activeTab}`} aria-labelledby={`tab-${activeTab}`} className="tab-panel">
           {activeTab === 'bracket' && <Bracket tournament={t} onSelectMatch={locked ? null : openMatch} />}
-          {activeTab === 'table' && <StandingsTable tournament={t} />}
+          {activeTab === 'table' &&
+            (rotating ? <PlayerStandingsTable tournament={t} settled={t.stage === 'knockout'} /> : <StandingsTable tournament={t} />)}
+          {activeTab === 'rounds' && <RotatingRounds tournament={t} onSelectMatch={roundsLocked ? null : openRotating} />}
           {activeTab === 'games' && <MatchList tournament={t} onSelectMatch={locked ? null : openMatch} />}
         </div>
 
         {!readOnly && (
           <section className="section manage" aria-labelledby="manage-title">
             <h2 id="manage-title">Manage tournament</h2>
+            {rotating && t.stage === 'rotating' && !t.archived_at && (
+              <RoundsControl key={t.rounds} tournament={t} busy={busy} onSave={setRounds} />
+            )}
             <p className="muted">
               Archive hides it from the list and keeps its games in the ratings. Delete removes it and its games.
             </p>
@@ -337,7 +446,17 @@ function TournamentPage({ readOnly = false }) {
         </ConfirmDialog>
       )}
 
-      {toast && (
+      {toast && toast.rotating && (
+        <Toast
+          message={toast.message}
+          onDismiss={dismissToast}
+          actions={[
+            { label: 'Undo', onClick: () => { const m = rotatingMatchById(t, toast.matchId); setToast(null); if (m) undoRotating(m) } },
+          ]}
+        />
+      )}
+
+      {toast && !toast.rotating && (
         <Toast
           message={toast.message}
           onDismiss={dismissToast}
@@ -362,7 +481,40 @@ function TournamentPage({ readOnly = false }) {
         />
       )}
 
-      {confirm && (
+      {dialogRotating && !confirm && (
+        <RotatingMatchDialog
+          key={dialogRotating.id}
+          match={dialogRotating}
+          busy={busy}
+          error={dialogError}
+          onClose={() => setDialog(null)}
+          onSave={saveRotatingFromDialog}
+          onUndo={(m) => undoRotating(m)}
+        />
+      )}
+
+      {confirm && confirm.kind === 'undo-rotating' && (
+        <ConfirmDialog
+          title={`Undo the result of ${confirm.match.label}?`}
+          cancelLabel="Keep result"
+          confirmLabel={`Undo and remove round ${confirm.match.round + 1}`}
+          busy={busy}
+          onCancel={() => setConfirm(null)}
+          onConfirm={() => undoRotating(confirm.match, true)}
+        >
+          <p>
+            Round {confirm.match.round + 1} was drawn from the standings after this game. Undoing it removes that draw:
+          </p>
+          <ul className="undone-list">
+            {confirm.undone.map((u) => (
+              <li key={u.match_id}>{u.label}</li>
+            ))}
+          </ul>
+          <p>Ratings are recalculated. Round {confirm.match.round + 1} is drawn again once round {confirm.match.round} is finished.</p>
+        </ConfirmDialog>
+      )}
+
+      {confirm && confirm.kind !== 'undo-rotating' && (
         <ConfirmDialog
           title={confirm.kind === 'correct' ? `Change the winner of ${confirm.match.label}?` : `Undo the result of ${confirm.match.label}?`}
           cancelLabel={confirm.kind === 'correct' ? 'Keep original result' : 'Keep result'}

@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import Navigation from '../Navigation'
 import ErrorBanner from '../components/ErrorBanner'
 import { errorMessage, get, post } from '../api'
-import { FORMAT_LABELS, defaultTournamentName } from './format'
+import { FINAL_SIZES, FORMAT_LABELS, defaultTournamentName, suggestedRounds } from './format'
 import { suggestBalancedTeams, teamAverage } from './teams'
 import '../tournaments.css'
 
@@ -11,6 +11,8 @@ const LAST_FORMAT_KEY = 'foosball_last_tournament_format'
 const LAST_TYPE_KEY = 'foosball_last_tournament_type'
 
 // Setup in steps:  details -> players -> (doubles) teams -> create
+// Rotating partners has no teams step: partners change every round, so the
+// players step also sets the rounds and the optional final.
 function NewTournament() {
   const navigate = useNavigate()
   const [step, setStep] = useState('details')
@@ -25,6 +27,8 @@ function NewTournament() {
     return FORMAT_LABELS[saved] ? saved : 'round_robin_knockout'
   })
   const [advance, setAdvance] = useState(4)
+  const [rounds, setRounds] = useState(null) // null: follow the suggestion for the player count
+  const [finalSize, setFinalSize] = useState(0) // 0: no final
 
   const [selected, setSelected] = useState([]) // player ids, in the order picked
   const [search, setSearch] = useState('')
@@ -58,8 +62,11 @@ function NewTournament() {
 
   const nameOf = useMemo(() => Object.fromEntries((players || []).map((p) => [p.id, p.name])), [players])
   const ratingOf = useMemo(() => Object.fromEntries((players || []).map((p) => [p.id, p.rating])), [players])
-  const isDoubles = gameType === 'doubles'
+  const rotating = format === 'rotating_partners'
+  // Fixed doubles teams are picked in a teams step; rotating partners has none.
+  const isDoubles = gameType === 'doubles' && !rotating
   const teamCount = isDoubles ? Math.floor(selected.length / 2) : selected.length
+  const roundsValue = rounds ?? String(suggestedRounds(selected.length))
   const paired = new Set(pairs.flat())
   const unpaired = selected.filter((id) => !paired.has(id))
 
@@ -86,7 +93,10 @@ function NewTournament() {
       const t = await get(`/tournaments/${lastTournament.id}`)
       const active = new Set((players || []).map((p) => p.id))
       const entrants = t.entrants || []
-      const all = entrants.flatMap((e) => e.players || [])
+      // Rotating partners events list everyone in players; a final adds entrants
+      // made of the same players.
+      const byId = new Map([...entrants.flatMap((e) => e.players || []), ...(t.players || [])].map((p) => [p.id, p]))
+      const all = [...byId.values()]
       const keep = all.filter((p) => active.has(p.id))
       const skipped = all.length - keep.length
       setSelected((s) => [...s, ...keep.map((p) => p.id).filter((id) => !s.includes(id))])
@@ -144,7 +154,7 @@ function NewTournament() {
 
   // --- validation and create ---
 
-  const minPlayers = isDoubles ? 4 : 2
+  const minPlayers = isDoubles || rotating ? 4 : 2
   const playersProblem = selected.length < minPlayers ? `Pick at least ${minPlayers} players.` : ''
   const teams = isDoubles ? pairs : selected.map((id) => [id])
   const advanceProblem =
@@ -152,13 +162,24 @@ function NewTournament() {
       ? `Between 2 and ${Math.max(2, teams.length)} teams can go through.`
       : ''
   const teamsProblem = isDoubles && unpaired.length > 0 ? 'Pair everyone before creating the tournament.' : ''
+  const roundsNumber = Number(roundsValue)
+  const rotatingProblem = !rotating
+    ? ''
+    : !Number.isInteger(roundsNumber) || roundsNumber < 1 || roundsNumber > 15
+      ? 'Choose between 1 and 15 rounds.'
+      : finalSize > selected.length
+        ? `A final for the top ${finalSize} needs at least ${finalSize} players.`
+        : ''
 
   const create = async () => {
     setBusy(true)
     setError('')
     try {
-      const body = { name, game_type: gameType, format, teams }
+      const body = rotating
+        ? { name, game_type: 'doubles', format, players: selected, rounds: roundsNumber }
+        : { name, game_type: gameType, format, teams }
       if (format === 'round_robin_knockout') body.advance_count = advance
+      if (rotating && finalSize) body.advance_count = finalSize
       const t = await post('/tournaments', body)
       localStorage.setItem(LAST_FORMAT_KEY, format)
       localStorage.setItem(LAST_TYPE_KEY, gameType)
@@ -189,6 +210,7 @@ function NewTournament() {
               <input id="t-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required />
             </div>
 
+            {!rotating && (
             <fieldset>
               <legend>Game type</legend>
               {[['singles', 'Singles'], ['doubles', 'Doubles (fixed teams)']].map(([v, label]) => (
@@ -198,6 +220,7 @@ function NewTournament() {
                 </label>
               ))}
             </fieldset>
+            )}
 
             <fieldset>
               <legend>Format</legend>
@@ -208,6 +231,10 @@ function NewTournament() {
                 </label>
               ))}
             </fieldset>
+
+            {rotating && (
+              <p className="muted">Doubles, with a new partner every round. Everyone is ranked on their own.</p>
+            )}
 
             {format === 'round_robin_knockout' && (
               <div className="field">
@@ -249,6 +276,7 @@ function NewTournament() {
             )}
             {rosterNote && <p className="muted" role="status">{rosterNote}</p>}
 
+
             {players === null ? (
               <p className="muted">Loading players...</p>
             ) : (
@@ -266,21 +294,64 @@ function NewTournament() {
               </ul>
             )}
 
+            {rotating && (
+              <div className="rotating-setup">
+                <div className="field">
+                  <label htmlFor="t-rounds">Rounds</label>
+                  <input
+                    id="t-rounds"
+                    type="number"
+                    inputMode="numeric"
+                    min="1"
+                    max="15"
+                    value={roundsValue}
+                    onChange={(e) => setRounds(e.target.value)}
+                  />
+                  <p className="muted">You can add rounds or end early once it's running.</p>
+                </div>
+                <fieldset>
+                  <legend>Final</legend>
+                  {[0, ...FINAL_SIZES].map((n) => (
+                    <label key={n} className="choice">
+                      <input
+                        type="radio"
+                        name="final"
+                        checked={finalSize === n}
+                        disabled={n > 0 && n > Math.max(selected.length, 4)}
+                        onChange={() => setFinalSize(n)}
+                      />
+                      {n === 0 ? 'No final: the table decides' : `Knockout final for the top ${n}`}
+                    </label>
+                  ))}
+                  <p className="muted">Final teams are 1st + 4th and 2nd + 3rd in each group of four.</p>
+                </fieldset>
+              </div>
+            )}
+
             <div className="sticky-footer">
-              <span aria-live="polite">{selected.length} selected{isDoubles && selected.length > 0 ? ` · ${teamCount} teams` : ''}</span>
+              <span aria-live="polite">
+                {selected.length} selected
+                {isDoubles && selected.length > 0 ? ` · ${teamCount} teams` : ''}
+                {rotating && selected.length >= 4 ? ` · ${tablesText(selected.length)}` : ''}
+              </span>
               <button type="button" className="btn btn-secondary" onClick={() => setStep('details')}>Back</button>
               {isDoubles ? (
                 <button type="button" className="btn btn-primary" disabled={!!playersProblem} onClick={() => setStep('teams')}>
                   Next: teams
                 </button>
               ) : (
-                <button type="button" className="btn btn-primary" disabled={!!playersProblem || !!advanceProblem || busy} onClick={create}>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={!!playersProblem || !!advanceProblem || !!rotatingProblem || busy}
+                  onClick={create}
+                >
                   Create tournament
                 </button>
               )}
             </div>
-            {(playersProblem || (!isDoubles && advanceProblem)) && (
-              <p className="muted">{playersProblem || advanceProblem}</p>
+            {(playersProblem || (!isDoubles && (advanceProblem || rotatingProblem))) && (
+              <p className="muted">{playersProblem || advanceProblem || rotatingProblem}</p>
             )}
           </section>
         )}
@@ -355,6 +426,13 @@ function NewTournament() {
       </main>
     </div>
   )
+}
+
+// "2 tables a round, 1 sits out"
+function tablesText(n) {
+  const tables = Math.floor(n / 4)
+  const out = n % 4
+  return `${tables} table${tables === 1 ? '' : 's'} a round${out ? `, ${out} sit${out === 1 ? 's' : ''} out` : ''}`
 }
 
 export default NewTournament

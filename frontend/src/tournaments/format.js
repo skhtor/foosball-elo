@@ -4,11 +4,21 @@ export const FORMAT_LABELS = {
   knockout: 'Knockout',
   round_robin: 'Round robin',
   round_robin_knockout: 'Round robin, then knockout',
+  rotating_partners: 'Rotating partners',
 }
+
+export const isRotating = (t) => t?.format === 'rotating_partners'
+
+// Final sizes a rotating partners event can end with.
+export const FINAL_SIZES = [4, 8, 16]
+
+// Suggested rounds for a rotating partners event: one per player, at most 8.
+export const suggestedRounds = (players) => Math.max(1, Math.min(players, 8))
 
 export const TIEBREAK_LABELS = {
   head_to_head: 'Head to head',
   score_difference: 'Score difference',
+  wins: 'Wins',
   tied: 'Tied',
 }
 
@@ -46,7 +56,23 @@ export function slotPlaceholder(t, match, side) {
 
 export function stageText(t) {
   if (t.finished) return t.champion_name ? `Finished · Champion: ${t.champion_name}` : 'Finished'
+  if (t.stage === 'rotating') return `Round ${t.current_round || 1} of ${t.rounds}`
+  if (isRotating(t)) return 'Final'
   return t.stage === 'knockout' ? 'Knockout' : 'Round robin'
+}
+
+// "Ann + Ben" for a rotating partners team.
+export const teamName = (players) => (players || []).map((p) => p.name).join(' + ')
+
+export function rotatingMatchById(t, id) {
+  return (t?.rotating_matches || []).find((m) => m.id === id)
+}
+
+// Rotating partners player names by id.
+export function playerNamesById(t) {
+  const out = {}
+  for (const p of t?.players || []) out[p.id] = p.name
+  return out
 }
 
 // Result in words: "Ann 10–6 Ben" or "Ann beat Ben (no score)".

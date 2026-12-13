@@ -430,6 +430,79 @@ button.match-list-item {
   border-color: rgba(255, 255, 255, 0.5);
 }
 
+/* ---------- rotating partners ---------- */
+
+.rotating-games,
+.rounds {
+  list-style: none;
+  display: grid;
+  gap: calc(var(--step) * 4);
+}
+
+.rotating-game {
+  display: grid;
+  gap: calc(var(--step) * 3);
+  padding-top: calc(var(--step) * 3);
+  border-top: 1px solid var(--line);
+}
+
+/* Grid items default to their content's width; let the cards shrink to fit. */
+.rotating-games > li,
+.rotating-game,
+.rotating-game .field {
+  min-width: 0;
+}
+
+.rotating-game .score-fields {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.rotating-game input {
+  width: 100%;
+}
+
+.rotating-games > li:first-child .rotating-game {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.rotating-table {
+  font-size: 15px;
+  font-weight: 400;
+}
+
+.rotating-teams {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--step) * 2);
+  align-items: baseline;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.rotating-teams .vs {
+  font-family: var(--font-body);
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.round {
+  display: grid;
+  gap: calc(var(--step) * 2);
+}
+
+.rotating-setup,
+.rounds-control {
+  display: grid;
+  gap: calc(var(--step) * 3);
+}
+
+.rounds-control input {
+  max-width: 120px;
+}
+
 /* ---------- small screens ---------- */
 
 @media (max-width: 599px) {
@@ -443,5 +516,9 @@ button.match-list-item {
   .cut,
   .setup {
     padding: calc(var(--step) * 4);
+  }
+
+  .rotating-game .score-fields {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 }
