@@ -53,6 +53,7 @@ Shared styles are in `frontend/src/App.css`; tournament-only styles in `tourname
 - **PlayerPicker**: search-as-you-type ARIA combobox (arrow keys, Enter, Escape) with a visible label.
 - **Banner** (`ErrorBanner`), **Modal** (focus trap, Escape, focus return), **ConfirmDialog**
   (alertdialog, safe action focused), **Toast** (8s, pauses on hover/focus), **UnlockDialog**.
+- **Disclosure**: `components/Disclosure.jsx`. A full-width button row (44px, `aria-expanded`, `aria-controls`) with a CSS chevron that shows or hides a panel. Controlled with `open`/`onToggle` or uncontrolled with `defaultOpen`. Use it for secondary content: extra matches, the Manage card, saved rotating tables.
 - **Live status**: a muted "Live" / "Reconnecting..." line on tournament pages (`aria-live`); the
   page keeps its content while reconnecting.
 - **Stats**: `.stat-grid` of `dt`/`dd` cards; recent form as W/L badges with text for screen readers.
