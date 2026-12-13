@@ -93,7 +93,7 @@ function renderPage(readOnly = false) {
 
 describe('scores', () => {
   it('needs both whole, untied scores', () => {
-    expect(parseRequiredScores('10', '')).toEqual({ error: 'Enter both scores.' })
+    expect(parseRequiredScores('10', '')).toEqual({ error: 'Enter both scores.', field: 'b' })
     expect(parseRequiredScores('10', '1.5').error).toMatch(/whole numbers/)
     expect(parseRequiredScores('-1', '3').error).toMatch(/whole numbers/)
     expect(parseRequiredScores('7', '7').error).toMatch(/tied/)
