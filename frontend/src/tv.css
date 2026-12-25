@@ -170,7 +170,8 @@
 .tv-table-teams {
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: clamp(26px, min(2.6vw, 4.6vh), 80px);
+  /* Shrinks with the number of tables so a whole round fits the screen height. */
+  font-size: max(20px, min(clamp(26px, min(2.6vw, 4.6vh), 80px), calc(((100vh - 360px) / var(--tv-tables, 3) - 110px) / 1.1)));
   line-height: 1.1;
   overflow-wrap: anywhere;
 }
@@ -193,7 +194,9 @@
 }
 
 .tv .standings {
-  font-size: calc(var(--tv-text) * 1.1);
+  /* Fit every row in the screen height: about 330px goes to the header and
+     padding, and a row is about 3em tall. Never smaller than 16px. */
+  font-size: max(16px, min(calc(var(--tv-text) * 1.1), calc((100vh - 330px) / (var(--tv-lines, 12) * 3))));
 }
 
 .tv .standings th,

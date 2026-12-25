@@ -7,7 +7,7 @@ import PlayerStandingsTable from './PlayerStandingsTable'
 import Podium from './Podium'
 import StandingsTable from './StandingsTable'
 import useLiveTournament from './useLiveTournament'
-import { SPLIT_ABOVE, halves, pickTournament } from './tv'
+import { SPLIT_ABOVE, boardLines, halves, pickTournament } from './tv'
 import '../tournaments.css'
 import '../tv.css'
 
@@ -143,7 +143,7 @@ function TvTournament({ id }) {
 function Board({ t, knockout }) {
   const heading = knockout ? 'Bracket' : t.finished ? 'Final standings' : 'Leaderboard'
   return (
-    <section className="tv-board" aria-labelledby="tv-board-title">
+    <section className="tv-board" aria-labelledby="tv-board-title" style={{ '--tv-lines': boardLines(isRotating(t) ? t.player_standings : t.standings) }}>
       <h2 id="tv-board-title" className="tv-heading">{heading}</h2>
       {knockout ? <Bracket tournament={t} flat /> : isRotating(t) ? <SplitPlayers t={t} /> : <SplitTeams t={t} />}
     </section>
@@ -159,8 +159,8 @@ function SplitTeams({ t }) {
   const cut = t.format === 'round_robin_knockout' ? t.advance_count : null
   return (
     <div className="tv-split">
-      <StandingsTable tournament={{ ...t, standings: first }} />
-      <StandingsTable tournament={{ ...t, standings: second, advance_count: cut && cut > first.length ? cut - first.length : null }} />
+      <StandingsTable alwaysTable tournament={{ ...t, standings: first }} />
+      <StandingsTable alwaysTable tournament={{ ...t, standings: second, advance_count: cut && cut > first.length ? cut - first.length : null }} />
     </div>
   )
 }
@@ -176,8 +176,8 @@ function SplitPlayers({ t }) {
   const next = cut && cut > first.length ? cut - first.length : null
   return (
     <div className="tv-split">
-      <PlayerStandingsTable tournament={{ ...t, player_standings: first, advance_count: cut }} settled={settled} />
-      <PlayerStandingsTable tournament={{ ...t, player_standings: second, advance_count: next }} settled={settled} />
+      <PlayerStandingsTable alwaysTable tournament={{ ...t, player_standings: first, advance_count: cut }} settled={settled} />
+      <PlayerStandingsTable alwaysTable tournament={{ ...t, player_standings: second, advance_count: next }} settled={settled} />
     </div>
   )
 }
@@ -231,7 +231,7 @@ function Tables({ t }) {
   return (
     <>
       <p className="tv-label">Round {round} of {t.rounds}</p>
-      <ul className="tv-tables">
+      <ul className="tv-tables" style={{ '--tv-tables': games.length }}>
         {games.map((m) => (
           <li key={m.id} className="tv-table">
             <span className="tv-table-no">Table {m.court + 1}:</span>

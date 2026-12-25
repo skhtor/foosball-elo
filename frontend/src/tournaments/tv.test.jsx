@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import TvView from './TvView'
-import { pickTournament } from './tv'
+import { SPLIT_ABOVE, boardLines, halves, pickTournament } from './tv'
 
 // ---------- fixtures ----------
 
@@ -156,6 +156,25 @@ describe('pickTournament', () => {
   it('returns null for nothing', () => {
     expect(pickTournament([])).toBeNull()
     expect(pickTournament([t(1, '2026-12-01T00:00:00Z', { archived_at: 'x' })])).toBeNull()
+  })
+})
+
+describe('leaderboard sizing', () => {
+  const rows = (n, played = 1) => Array.from({ length: n }, (_, i) => ({ entrant_id: i + 1, played }))
+
+  it('splits tables of more than 8 rows into two halves, first half the longer', () => {
+    expect(SPLIT_ABOVE).toBe(8)
+    const [a, b] = halves(rows(9))
+    expect([a.length, b.length]).toEqual([5, 4])
+  })
+
+  it('counts the lines of the tallest column plus header and note', () => {
+    expect(boardLines(rows(6))).toBe(9) // not split
+    expect(boardLines(rows(8))).toBe(11) // at the limit, not split
+    expect(boardLines(rows(12))).toBe(9) // two columns of 6
+    expect(boardLines(rows(24))).toBe(15) // two columns of 12
+    expect(boardLines(rows(12, 0))).toBe(15) // nobody has played: one list
+    expect(boardLines(undefined)).toBe(3)
   })
 })
 
