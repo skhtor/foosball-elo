@@ -34,6 +34,8 @@ describe('formatLine', () => {
     expect(formatLine({ game_type: 'doubles', format: 'round_robin_knockout' })).toBe('Doubles, round robin then knockout')
     expect(formatLine({ game_type: 'singles', format: 'knockout' })).toBe('Singles, knockout')
     expect(formatLine({ game_type: 'doubles', format: 'rotating_partners' })).toBe('Doubles, rotating partners')
+    expect(formatLine({ game_type: 'doubles', format: 'rotating_partners', seeding: 'rating' })).toBe('Doubles, rotating partners')
+    expect(formatLine({ game_type: 'doubles', format: 'rotating_partners', seeding: 'manual' })).toBe('Doubles, rotating partners · Seeded manually')
   })
 })
 

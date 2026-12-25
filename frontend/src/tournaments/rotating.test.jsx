@@ -449,3 +449,22 @@ describe('list', () => {
     expect(screen.getByText('Round 1 of 3')).toBeTruthy()
   })
 })
+
+describe('seeding note', () => {
+  it('says "Seeded manually" in the format line when the organiser set the order', async () => {
+    on('GET', '/tournaments/7', [200, rot({ seeding: 'manual' })])
+    renderPage()
+    expect((await screen.findByText('Doubles, rotating partners · Seeded manually')).className).toContain('muted')
+  })
+
+  it('shows it in the read-only view too, and not for rating seeding', async () => {
+    on('GET', '/tournaments/7', [200, rot({ seeding: 'manual' })])
+    renderPage(true)
+    expect(await screen.findByText('Doubles, rotating partners · Seeded manually')).toBeTruthy()
+    cleanup()
+    on('GET', '/tournaments/7', [200, rot({ seeding: 'rating' })])
+    renderPage()
+    expect(await screen.findByText('Doubles, rotating partners')).toBeTruthy()
+    expect(screen.queryByText(/Seeded manually/)).toBeNull()
+  })
+})

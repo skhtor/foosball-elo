@@ -5,6 +5,7 @@ import ErrorBanner from '../components/ErrorBanner'
 import { errorMessage, get, post } from '../api'
 import { FINAL_SIZES, FORMAT_LABELS, defaultTournamentName } from './format'
 import { MAX_ROUNDS, gamesNote, sitOutNote, suggestedRounds } from './rounds'
+import { defaultOrder, mergeOrder, movedTag, moveSeed, roundOneNote, sameOrder } from './seeding'
 import { suggestBalancedTeams, teamAverage } from './teams'
 import '../tournaments.css'
 
@@ -34,6 +35,8 @@ function NewTournament() {
 
   const [selected, setSelected] = useState([]) // player ids, in the order picked
   const [search, setSearch] = useState('')
+  const [seedOrder, setSeedOrder] = useState([]) // manual seed order; [] until the organiser moves someone
+  const [seedNote, setSeedNote] = useState('') // live announcement for the seeding list
   const [pairs, setPairs] = useState([]) // [[id, id], ...]
   const [picking, setPicking] = useState(null) // first player of a pair being made
 
@@ -72,17 +75,41 @@ function NewTournament() {
   const paired = new Set(pairs.flat())
   const unpaired = selected.filter((id) => !paired.has(id))
 
+  // Seed order for rotating partners: the manual order kept so far, with new
+  // players appended in rating order (see mergeOrder).
+  const ratingOrder = useMemo(() => defaultOrder(selected, ratingOf), [selected, ratingOf])
+  const order = useMemo(() => mergeOrder(seedOrder, selected, ratingOf), [seedOrder, selected, ratingOf])
+  const manualSeeding = !sameOrder(order, ratingOrder)
+  // Once the organiser has ordered anyone, later additions are fixed in place
+  // too, so they don't shift around when the selection changes again.
+  useEffect(() => {
+    if (seedOrder.length > 0 && !sameOrder(seedOrder, order)) setSeedOrder(order)
+  }, [seedOrder, order])
+
   // --- players step ---
 
   const toggle = (id) => {
     setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
     setPairs((ps) => ps.filter((p) => !p.includes(id)))
+    setSeedOrder((o) => o.filter((x) => x !== id))
+    setSeedNote('')
   }
   const visible = (players || []).filter((p) => p.name.toLowerCase().includes(search.trim().toLowerCase()))
   const selectAll = () => setSelected((s) => [...s, ...visible.map((p) => p.id).filter((id) => !s.includes(id))])
   const clear = () => {
     setSelected([])
     setPairs([])
+    setSeedOrder([])
+    setSeedNote('')
+  }
+  const moveSeedBy = (id, delta) => {
+    const next = moveSeed(order, id, delta)
+    setSeedOrder(next)
+    setSeedNote(`${nameOf[id]} is now seed ${next.indexOf(id) + 1}`)
+  }
+  const resetSeeds = () => {
+    setSeedOrder([])
+    setSeedNote('Seeding reset to rating order')
   }
 
   // Adds the last tournament's players to the selection. Players who are no
@@ -186,8 +213,9 @@ function NewTournament() {
     setError('')
     try {
       const body = rotating
-        ? { name, game_type: 'doubles', format, players: selected, rounds: roundsNumber }
+        ? { name, game_type: 'doubles', format, players: order, rounds: roundsNumber }
         : { name, game_type: gameType, format, teams }
+      if (rotating && manualSeeding) body.seeding = 'manual'
       if (format === 'round_robin_knockout') body.advance_count = advance
       if (rotating && finalSize) body.advance_count = finalSize
       if (wantsThirdPlace) body.third_place = true
@@ -338,6 +366,52 @@ function NewTournament() {
                   )}
                   <p className="muted">You can add rounds or end early once it's running.</p>
                 </div>
+                {selected.length >= 4 && (
+                  <section className="seeding" aria-labelledby="seeding-title">
+                    <h3 id="seeding-title">Seeding</h3>
+                    <p className="muted">Highest rating first. Move players to change the starting order.</p>
+                    <ol className="seed-list">
+                      {order.map((id, i) => {
+                        const tag = movedTag(order, selected, ratingOf, id)
+                        return (
+                          <li key={id} className="seed-row">
+                            <span className="seed-number">{i + 1}</span>
+                            <span className="seed-name">{nameOf[id]}</span>
+                            <span className="muted">{ratingOf[id]}</span>
+                            {tag && <span className="tag">{tag}</span>}
+                            <span className="seed-moves">
+                              <button
+                                type="button"
+                                className="btn btn-secondary"
+                                aria-label={`Move ${nameOf[id]} up`}
+                                disabled={i === 0}
+                                onClick={() => moveSeedBy(id, -1)}
+                              >
+                                Move up
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-secondary"
+                                aria-label={`Move ${nameOf[id]} down`}
+                                disabled={i === order.length - 1}
+                                onClick={() => moveSeedBy(id, 1)}
+                              >
+                                Move down
+                              </button>
+                            </span>
+                          </li>
+                        )
+                      })}
+                    </ol>
+                    <p className="muted">{roundOneNote(order.length)}</p>
+                    <p className="muted" role="status" aria-live="polite">{seedNote}</p>
+                    <div className="row-actions">
+                      <button type="button" className="btn btn-secondary" disabled={!manualSeeding} onClick={resetSeeds}>
+                        Reset to rating order
+                      </button>
+                    </div>
+                  </section>
+                )}
                 <fieldset>
                   <legend>Final</legend>
                   {[0, ...FINAL_SIZES].map((n) => (

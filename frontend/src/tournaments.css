@@ -624,3 +624,48 @@ button.match-list-item {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 }
+
+/* ---------- seeding list (rotating partners setup) ---------- */
+
+.seeding {
+  display: grid;
+  gap: calc(var(--step) * 2);
+}
+
+.seed-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.seed-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--step) * 2) calc(var(--step) * 3);
+  min-height: var(--target);
+  padding: calc(var(--step) * 1) calc(var(--step) * 2);
+  border-bottom: 1px solid var(--line);
+}
+
+.seed-number {
+  min-width: calc(var(--step) * 6);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.seed-name {
+  flex: 1 1 8em;
+}
+
+.seed-moves {
+  display: flex;
+  gap: calc(var(--step) * 2);
+  margin-left: auto;
+}
+
+.seed-moves .btn {
+  min-height: var(--target);
+  min-width: var(--target);
+}

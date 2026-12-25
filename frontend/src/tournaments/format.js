@@ -73,7 +73,8 @@ const FORMAT_WORDS = {
 
 // "Doubles, round robin then knockout": game type and format, written once.
 export function formatLine(t) {
-  return `${t.game_type === 'doubles' ? 'Doubles' : 'Singles'}, ${FORMAT_WORDS[t.format] || t.format}`
+  const line = `${t.game_type === 'doubles' ? 'Doubles' : 'Singles'}, ${FORMAT_WORDS[t.format] || t.format}`
+  return t.seeding === 'manual' ? `${line} · Seeded manually` : line
 }
 
 const isThirdPlaceMatch = (t, m) => Boolean(t.third_place) && m.stage === 'knockout' && m.slot === 1 && m.round === knockoutRounds(t)
