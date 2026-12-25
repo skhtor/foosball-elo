@@ -95,6 +95,8 @@ towards ratings.
 - Round 1 groups players by rating in blocks of 4 (1st+4th v 2nd+3rd, 5th+8th v 6th+7th, ...).
   Later rounds group by the current standings. Within a block, the split that repeats the fewest
   earlier partnerships wins; a repeat is allowed when every split has one.
+- Seeding is by rating by default. Send `"seeding": "manual"` to use the order of `players` as the
+  seed order (first = seed 1). It only affects round 1 and who sits out round 1 (the last seeds).
 - If the player count isn't a multiple of 4, the extra players sit out: those who have sat out
   least, then longest ago, then lowest in the standings.
 - Each round is drawn when the round before is finished.
@@ -113,7 +115,9 @@ towards ratings.
   rotating partners, a final for the top 8 or 16). The tournament is finished once the final and
   the 3rd place match are both played; `third_place_name` is its winner. For `rotating_partners`
   send `{"name", "game_type": "doubles", "format": "rotating_partners", "players": [ids], "rounds": 1-15}`
-  and optionally `"advance_count": 4|8|16` for a final. Players are seeded by rating.
+  and optionally `"advance_count": 4|8|16` for a final. Players are seeded by rating;
+  add `"seeding": "manual"` to seed them in the order listed (rotating partners only, else 400).
+  The detail returns `seeding` (`rating` or `manual`).
 - `GET /api/tournaments/{id}` - Entrants, matches, round robin table, `next_match_ids`, and a
   `knockout_preview` once the round robin is complete. Rotating events also have `players`,
   `rotating_matches`, `player_standings`, `rotating_sits_out`, `current_round`,

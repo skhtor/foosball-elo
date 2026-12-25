@@ -64,6 +64,7 @@ Shared styles are in `frontend/src/App.css`; tournament-only styles in `tourname
 - **Result podium**: replaces the Champion card when finished. Felt top border, Barlow display type, 1st large, 2nd, and 3rd only when a match for 3rd place was played (or from the top 3 of a round robin or rotating table). A recorded final score shows as "10–7", winner first. Empty places are never drawn.
 - **Manage tournament**: a `Disclosure` holding rounds, Archive and Delete. Closed while live, open once finished or archived.
 - **Standings empty state**: until someone has played, a plain list of teams or players with one muted line ("Rankings start after the first match."), no ranks and no cut line. The `#` header and rank cells share the left-aligned `.rank` column.
+- **Seeding list** (rotating partners setup, 4+ players): an ordered list of seed number, name, muted rating and "Move up" / "Move down" buttons (44px, `aria-label` "Move Ann up"; no drag-only controls). A text tag ("moved up 3") marks players away from their rating rank, an `aria-live` line says "Ann is now seed 3", and "Reset to rating order" is enabled only when the order differs. One muted line explains round 1 pairings and who sits out. The tournament header adds "· Seeded manually" to the format line.
 - **Tournament**: "Next up" card, match box, round pager (phone), bracket tree (tablet and up),
   standings table with a cut line, checklist row, team chip, and a muted "avg N" rating on each
   doubles team during setup.
