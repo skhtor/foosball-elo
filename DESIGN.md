@@ -65,6 +65,7 @@ Shared styles are in `frontend/src/App.css`; tournament-only styles in `tourname
 - **Manage tournament**: a `Disclosure` holding rounds, Archive and Delete. Closed while live, open once finished or archived.
 - **Standings empty state**: until someone has played, a plain list of teams or players with one muted line ("Rankings start after the first match."), no ranks and no cut line. The `#` header and rank cells share the left-aligned `.rank` column.
 - **Seeding list** (rotating partners setup, 4+ players): an ordered list of seed number, name, muted rating and "Move up" / "Move down" buttons (44px, `aria-label` "Move Ann up"; no drag-only controls). A text tag ("moved up 3") marks players away from their rating rank, an `aria-live` line says "Ann is now seed 3", and "Reset to rating order" is enabled only when the order differs. One muted line explains round 1 pairings and who sits out. The tournament header adds "· Seeded manually" to the format line.
+- **TV view**: `/tv` (follows the newest running tournament) and `/tv/<id>` (pinned), public build only, in `tournaments/TvView.jsx` and `tv.css`. A read-only wall display with no navigation, links or buttons: top strip (title, stage line, Live or "Reconnecting"), "Up next" on the left (next match very large plus a "Then:" list, or the rotating tables with "6–4 Played" and who sits out), "Leaderboard" or "Bracket" on the right, and the podium full width once finished. Long tables split into two columns. It refreshes itself (events, a 30 second poll, on tab focus) and keeps stale data on screen when offline.
 - **Tournament**: "Next up" card, match box, round pager (phone), bracket tree (tablet and up),
   standings table with a cut line, checklist row, team chip, and a muted "avg N" rating on each
   doubles team during setup.
@@ -74,3 +75,4 @@ Shared styles are in `frontend/src/App.css`; tournament-only styles in `tourname
 - Phone (under 600px): one column, "Next up" card on top, full-width stacked score fields, sticky setup footer.
 - Tablet (600-1000px): two columns, Next up and Table left, Bracket right.
 - Desktop / TV (over 1000px): bracket full width, "Next up" strip on top. Public build shows a read-only spectator view with larger type.
+- TV view (`/tv`, public build, any width): top strip, then "Up next" (45%) and "Leaderboard" or "Bracket" (55%) side by side over 1000px, one scrolling column below. Type scales with the viewport (24px body at 1920 wide).

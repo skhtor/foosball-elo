@@ -192,3 +192,13 @@ curl -X POST http://localhost:8080/api/games \
     ]
   }'
 ```
+
+## TV view
+
+A read-only, full-screen display for a wall TV. It is available in the public build only.
+
+- `/tv` follows a tournament automatically: the newest one that is not finished and not archived, or, when none is running, the newest non-archived one. With no tournaments it shows "No tournament yet." The list is re-checked every 30 seconds, so a newly created tournament appears by itself.
+- `/tv/<id>` stays on that tournament.
+
+It shows what is up next and the leaderboard (the bracket during a knockout, the podium when finished). It updates live, polls every 30 seconds as a fallback, and keeps the last data on screen if the connection drops.
+
