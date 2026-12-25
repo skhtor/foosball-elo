@@ -449,3 +449,49 @@ func TestEventsRotatingPartnersWrites(t *testing.T) {
 	e.mustDo(t, http.MethodPost, fmt.Sprintf("/tournaments/%d/rotating/abc/result", d.ID), `{}`, http.StatusBadRequest)
 	e.mustDo(t, http.MethodPost, fmt.Sprintf("/tournaments/%d/rotating/999999/result", d.ID), `{"score_a":10,"score_b":1}`, http.StatusNotFound)
 }
+
+func TestCreateRotatingAcceptsSeeding(t *testing.T) {
+	e := newLiveEnv(t, time.Hour)
+	r := chi.NewRouter()
+	r.Post("/tournaments", e.h.CreateTournament)
+	srv := httptest.NewServer(r)
+	t.Cleanup(srv.Close)
+
+	var ids []int
+	for i := 0; i < 4; i++ {
+		p, err := e.repo.CreatePlayer(context.Background(), fmt.Sprintf("S%d", i+1))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, p.ID)
+	}
+	post := func(body string) (int, string) {
+		resp, err := http.Post(srv.URL+"/tournaments", "application/json", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var out struct {
+			Seeding string `json:"seeding"`
+			Players []struct {
+				ID int `json:"id"`
+			} `json:"players"`
+		}
+		json.NewDecoder(resp.Body).Decode(&out)
+		if resp.StatusCode == http.StatusCreated && (len(out.Players) != 4 || out.Players[0].ID != ids[3]) {
+			t.Fatalf("players = %+v, want seed 1 = %d", out.Players, ids[3])
+		}
+		return resp.StatusCode, out.Seeding
+	}
+	base := fmt.Sprintf(`{"name":"M","game_type":"doubles","format":"rotating_partners","rounds":1,"players":[%d,%d,%d,%d]`, ids[3], ids[1], ids[2], ids[0])
+	if code, seeding := post(base + `,"seeding":"manual"}`); code != http.StatusCreated || seeding != "manual" {
+		t.Fatalf("manual: %d %q", code, seeding)
+	}
+	if code, _ := post(base + `,"seeding":"random"}`); code != http.StatusBadRequest {
+		t.Fatalf("random: %d", code)
+	}
+	ko := fmt.Sprintf(`{"name":"K","game_type":"singles","format":"knockout","seeding":"manual","teams":[[%d],[%d]]}`, ids[0], ids[1])
+	if code, _ := post(ko); code != http.StatusBadRequest {
+		t.Fatalf("knockout manual: %d", code)
+	}
+}

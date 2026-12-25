@@ -13,7 +13,7 @@ import (
 	"github.com/sassoonkuyumcian/foosball-elo/migrations"
 )
 
-var versions = []string{"001_init", "002_replay_foundation", "003_tournaments", "004_tournament_archive", "005_rotating_partners", "006_third_place", "007_game_scores"}
+var versions = []string{"001_init", "002_replay_foundation", "003_tournaments", "004_tournament_archive", "005_rotating_partners", "006_third_place", "007_game_scores", "008_tournament_seeding"}
 
 func TestFreshSchemaAndSecondRun(t *testing.T) {
 	ctx := context.Background()
@@ -254,7 +254,7 @@ func TestGameScoresBackfill(t *testing.T) {
 		VALUES ($1, 1, 0, $2, $3, $4, $5, $6)`, mex, players[0], players[1], players[2], players[3], rotGame)
 
 	applied, err := migrate.Run(ctx, pool, migrations.FS, t.Logf)
-	if err != nil || len(applied) != 1 || applied[0] != "007_game_scores" {
+	if err != nil || len(applied) != 2 || applied[0] != "007_game_scores" {
 		t.Fatalf("apply 007: %v %v", applied, err)
 	}
 
@@ -282,5 +282,43 @@ func TestGameScoresBackfill(t *testing.T) {
 	pool.QueryRow(ctx, `INSERT INTO games (game_type) VALUES ('singles') RETURNING score_recorded`).Scan(&def)
 	if !def {
 		t.Error("new game defaults to score_recorded = false")
+	}
+}
+
+// 008 adds tournaments.seeding: existing rows read 'rating' and only
+// 'rating' or 'manual' are accepted.
+func TestTournamentSeedingDefault(t *testing.T) {
+	ctx := context.Background()
+	pool := testdb.NewEmpty(t)
+
+	old := fstest.MapFS{}
+	for _, v := range versions[:7] {
+		b, err := fs.ReadFile(migrations.FS, v+".sql")
+		if err != nil {
+			t.Fatal(err)
+		}
+		old[v+".sql"] = &fstest.MapFile{Data: b}
+	}
+	if _, err := migrate.Run(ctx, pool, old, t.Logf); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO tournaments (name, game_type, format, stage, rounds)
+		VALUES ('old','doubles','rotating_partners','rotating',3)`); err != nil {
+		t.Fatal(err)
+	}
+	if applied, err := migrate.Run(ctx, pool, migrations.FS, t.Logf); err != nil || len(applied) != 1 || applied[0] != "008_tournament_seeding" {
+		t.Fatalf("apply 008: %v %v", applied, err)
+	}
+	var seeding string
+	if err := pool.QueryRow(ctx, `SELECT seeding FROM tournaments WHERE name = 'old'`).Scan(&seeding); err != nil || seeding != "rating" {
+		t.Fatalf("existing row seeding = %q, %v", seeding, err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO tournaments (name, game_type, format, stage, rounds, seeding)
+		VALUES ('m','doubles','rotating_partners','rotating',3,'manual')`); err != nil {
+		t.Fatalf("manual rejected: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO tournaments (name, game_type, format, stage, rounds, seeding)
+		VALUES ('x','doubles','rotating_partners','rotating',3,'random')`); err == nil {
+		t.Fatal("seeding 'random' accepted")
 	}
 }

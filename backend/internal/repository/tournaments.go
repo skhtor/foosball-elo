@@ -33,7 +33,8 @@ type tournamentState struct {
 	Version      int
 	CreatedAt    time.Time
 	ArchivedAt   *time.Time
-	Rounds       *int // rotating_partners only
+	Rounds       *int   // rotating_partners only
+	Seeding      string // rotating_partners only: rating or manual
 	ThirdPlace   bool
 
 	Entrants []tournamentEntrant // seed order
@@ -92,6 +93,12 @@ func (r *Repository) CreateTournament(ctx context.Context, req models.CreateTour
 	format := tournament.Format(req.Format)
 	if !format.Valid() {
 		return nil, invalid("format must be knockout, round_robin, round_robin_knockout or rotating_partners")
+	}
+	if req.Seeding != "" && req.Seeding != "rating" && req.Seeding != "manual" {
+		return nil, invalid("seeding must be rating or manual")
+	}
+	if req.Seeding == "manual" && format != tournament.FormatRotatingPartners {
+		return nil, invalid("manual seeding is for rotating partners only")
 	}
 	if format == tournament.FormatRotatingPartners {
 		return r.createRotating(ctx, name, req)
@@ -315,8 +322,8 @@ func loadTournament(ctx context.Context, q querier, id int) (*tournamentState, e
 	st := &tournamentState{ID: id, PlayedAt: make(map[int]time.Time), RotatingPlayedAt: make(map[int]time.Time)}
 	var format, stage string
 	err := q.QueryRow(ctx,
-		`SELECT name, game_type, format, advance_count, stage, version, created_at, archived_at, rounds, third_place FROM tournaments WHERE id = $1`, id,
-	).Scan(&st.Name, &st.GameType, &format, &st.AdvanceCount, &stage, &st.Version, &st.CreatedAt, &st.ArchivedAt, &st.Rounds, &st.ThirdPlace)
+		`SELECT name, game_type, format, advance_count, stage, version, created_at, archived_at, rounds, third_place, seeding FROM tournaments WHERE id = $1`, id,
+	).Scan(&st.Name, &st.GameType, &format, &st.AdvanceCount, &stage, &st.Version, &st.CreatedAt, &st.ArchivedAt, &st.Rounds, &st.ThirdPlace, &st.Seeding)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, notFound("tournament not found")
 	}

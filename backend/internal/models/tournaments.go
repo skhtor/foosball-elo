@@ -15,9 +15,15 @@ type CreateTournamentRequest struct {
 	// Not used by rotating_partners.
 	Teams [][]int `json:"teams"`
 	// Players and Rounds are for rotating_partners only: everyone taking part
-	// (seeded by rating) and the planned number of rounds (1 to 15).
+	// (seeded by rating unless Seeding says otherwise) and the planned number
+	// of rounds (1 to 15).
 	Players []int `json:"players"`
 	Rounds  *int  `json:"rounds"`
+	// Seeding is for rotating_partners only. "" or "rating" seeds Players by
+	// current rating; "manual" takes the order of Players as the seed order
+	// (first = seed 1). The seed decides round 1 and who sits it out when the
+	// count is not a multiple of 4; later rounds follow the standings.
+	Seeding string `json:"seeding"`
 	// ThirdPlace adds a match for 3rd place between the semifinal losers.
 	// Needs a knockout of at least 4 teams.
 	ThirdPlace bool `json:"third_place"`
@@ -85,7 +91,9 @@ type TournamentDetail struct {
 	KnockoutPreview *KnockoutPreview `json:"knockout_preview"`
 
 	// Rotating partners only; empty for other formats.
-	Players         []RosterPlayer   `json:"players"`
+	Players []RosterPlayer `json:"players"`
+	// Seeding is "rating" or "manual" for rotating_partners; empty otherwise.
+	Seeding         string           `json:"seeding,omitempty"`
 	RotatingMatches []RotatingMatch  `json:"rotating_matches"`
 	PlayerStandings []PlayerStanding `json:"player_standings"`
 	RotatingSitsOut []RotatingSitOut `json:"rotating_sits_out"`

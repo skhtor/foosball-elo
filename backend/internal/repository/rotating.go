@@ -84,24 +84,31 @@ func (r *Repository) createRotating(ctx context.Context, name string, req models
 		return nil, err
 	}
 
-	singles := make([][]int, len(req.Players))
-	for i, id := range req.Players {
-		singles[i] = []int{id}
-	}
-	seeded, err := seedByRating(ctx, tx, singles)
-	if err != nil {
-		return nil, err
-	}
-	order := make([]int, len(seeded))
-	for i, t := range seeded {
-		order[i] = t[0]
+	// Manual seeding: the listed order is the seed order.
+	order := req.Players
+	seeding := "rating"
+	if req.Seeding == "manual" {
+		seeding = "manual"
+	} else {
+		singles := make([][]int, len(req.Players))
+		for i, id := range req.Players {
+			singles[i] = []int{id}
+		}
+		seeded, err := seedByRating(ctx, tx, singles)
+		if err != nil {
+			return nil, err
+		}
+		order = make([]int, len(seeded))
+		for i, t := range seeded {
+			order[i] = t[0]
+		}
 	}
 
 	var id int
 	if err := tx.QueryRow(ctx, `
-		INSERT INTO tournaments (name, game_type, format, advance_count, stage, rounds, third_place)
-		VALUES ($1, 'doubles', $2, $3, $4, $5, $6) RETURNING id`,
-		name, string(tournament.FormatRotatingPartners), final, string(tournament.StageRotating), *req.Rounds, req.ThirdPlace).Scan(&id); err != nil {
+		INSERT INTO tournaments (name, game_type, format, advance_count, stage, rounds, third_place, seeding)
+		VALUES ($1, 'doubles', $2, $3, $4, $5, $6, $7) RETURNING id`,
+		name, string(tournament.FormatRotatingPartners), final, string(tournament.StageRotating), *req.Rounds, req.ThirdPlace, seeding).Scan(&id); err != nil {
 		return nil, err
 	}
 	for i, p := range order {
@@ -234,6 +241,7 @@ func standingsOrder(st *tournamentState) []int {
 
 func buildRotatingDetail(st *tournamentState, d *models.TournamentDetail) {
 	d.EntrantCount = len(st.Roster)
+	d.Seeding = st.Seeding
 	d.Players = append(d.Players, st.Roster...)
 	d.CurrentRound = tournament.DrawnRounds(st.Rotating)
 
