@@ -5,6 +5,7 @@ import Leaderboard from './Leaderboard.jsx'
 import PlayerStats from './PlayerStats.jsx'
 import TournamentList from './tournaments/TournamentList.jsx'
 import TournamentPage from './tournaments/TournamentPage.jsx'
+import TvView from './tournaments/TvView.jsx'
 
 function PublicApp() {
   return (
@@ -15,6 +16,8 @@ function PublicApp() {
         <Route path="/player/:playerId" element={<PlayerStats />} />
         <Route path="/tournaments" element={<TournamentList readOnly />} />
         <Route path="/tournaments/:tournamentId" element={<TournamentPage readOnly />} />
+        <Route path="/tv" element={<TvView />} />
+        <Route path="/tv/:tournamentId" element={<TvView />} />
         <Route path="*" element={
           <div className="app">
             <main className="page">

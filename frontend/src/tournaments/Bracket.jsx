@@ -4,8 +4,10 @@ import { knockoutRounds, namesById, roundTitle, slotPlaceholder } from './format
 
 // Knockout bracket. From tablet width up it shows every round side by side;
 // on a phone it shows one round at a time with arrows between rounds.
-function Bracket({ tournament, onSelectMatch }) {
-  const isPhone = useMediaQuery('(max-width: 599px)')
+function Bracket({ tournament, onSelectMatch, flat = false }) {
+  const phoneWidth = useMediaQuery('(max-width: 599px)')
+  // flat: always every round side by side, never the pager buttons (the TV view).
+  const isPhone = phoneWidth && !flat
   const total = knockoutRounds(tournament)
   const rounds = Array.from({ length: total }, (_, i) => i + 1)
   const knockout = tournament.matches.filter((m) => m.stage === 'knockout')

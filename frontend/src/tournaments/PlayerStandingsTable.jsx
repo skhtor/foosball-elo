@@ -2,14 +2,14 @@ import { TIEBREAK_LABELS } from './format'
 
 // Rotating partners table, ranked per player. Points are the goals a player's
 // teams scored. With a final, a line goes under the last player who makes it.
-function PlayerStandingsTable({ tournament, settled = false }) {
+function PlayerStandingsTable({ tournament, settled = false, alwaysTable = false }) {
   const rows = tournament.player_standings || []
   const cut = tournament.advance_count || null
 
   if (rows.length === 0) return null
 
   // Nobody has played: a list of players, not a ranking.
-  if (rows.every((r) => r.played === 0)) {
+  if (!alwaysTable && rows.every((r) => r.played === 0)) {
     return (
       <div className="table-wrap">
         <ul className="entrant-list" aria-label="Players">

@@ -2,7 +2,7 @@ import { TIEBREAK_LABELS, namesById } from './format'
 
 // Round robin table. For round robin + knockout events it draws a line under
 // the last team that goes through.
-function StandingsTable({ tournament }) {
+function StandingsTable({ tournament, alwaysTable = false }) {
   const names = namesById(tournament)
   const rows = tournament.standings || []
   const cut = tournament.format === 'round_robin_knockout' ? tournament.advance_count : null
@@ -15,7 +15,7 @@ function StandingsTable({ tournament }) {
   if (rows.length === 0) return null
 
   // Nobody has played: a list of entrants, not a ranking.
-  if (rows.every((r) => r.played === 0)) {
+  if (!alwaysTable && rows.every((r) => r.played === 0)) {
     return (
       <div className="table-wrap">
         <ul className="entrant-list" aria-label="Teams">

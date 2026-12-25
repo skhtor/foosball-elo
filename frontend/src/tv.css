@@ -1,0 +1,337 @@
+/* TV view: a read-only wall display. Designed for 1920x1080, works at 1280x720,
+   one scrolling column under 1000px. Type scales with the viewport. Nothing here
+   is interactive and nothing animates. */
+
+.tv {
+  --tv-text: clamp(18px, min(1.25vw, 2.3vh), 44px);
+  --tv-gap: clamp(16px, 2vw, 48px);
+  min-height: 100vh;
+  box-sizing: border-box;
+  padding: var(--tv-gap);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: var(--tv-text);
+  line-height: 1.3;
+  cursor: none;
+}
+
+.tv * {
+  cursor: none;
+}
+
+.tv .muted {
+  font-size: inherit;
+}
+
+/* ---------- top strip ---------- */
+
+.tv-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--tv-gap);
+  padding-bottom: calc(var(--tv-gap) / 2);
+  border-bottom: 3px solid var(--felt);
+}
+
+.tv-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(32px, min(3.6vw, 6.5vh), 110px);
+  line-height: 1.1;
+  flex: 1 1 auto;
+}
+
+.tv-stage {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: calc(var(--tv-text) * 1.4);
+}
+
+.tv-status {
+  margin: 0;
+  font-weight: 600;
+  font-size: var(--tv-text);
+}
+
+.tv-status .live-dot {
+  width: 0.5em;
+  height: 0.5em;
+}
+
+/* ---------- layout ---------- */
+
+.tv-main {
+  display: grid;
+  grid-template-columns: 45fr 55fr;
+  gap: var(--tv-gap);
+  padding-top: var(--tv-gap);
+  align-items: start;
+}
+
+.tv-main-finished {
+  grid-template-columns: 1fr;
+}
+
+.tv-heading {
+  margin: 0 0 calc(var(--tv-gap) / 2);
+  font-family: var(--font-display);
+  font-size: calc(var(--tv-text) * 1.2);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.tv-label {
+  margin: 0;
+  color: var(--muted);
+  font-size: calc(var(--tv-text) * 1.2);
+  font-weight: 600;
+}
+
+.tv-wait {
+  margin: 0;
+  font-size: calc(var(--tv-text) * 1.4);
+}
+
+/* ---------- up next ---------- */
+
+.tv-teams {
+  display: grid;
+  gap: 0.1em;
+  margin: 0.2em 0 var(--tv-gap);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(36px, min(4.6vw, 8vh), 140px);
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+
+.tv-vs {
+  color: var(--muted);
+  font-size: 0.45em;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.tv-then {
+  color: var(--muted);
+}
+
+.tv-then-title {
+  margin: 0 0 0.4em;
+  font-size: var(--tv-text);
+  font-weight: 600;
+}
+
+.tv-then ul,
+.tv-tables {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5em;
+}
+
+.tv-then li {
+  display: grid;
+  gap: 0.1em;
+  font-size: calc(var(--tv-text) * 1.15);
+}
+
+.tv-then-label {
+  font-size: 0.8em;
+}
+
+.tv-tables {
+  margin-top: 0.5em;
+  gap: calc(var(--tv-gap) / 2);
+}
+
+.tv-table {
+  display: grid;
+  gap: 0.15em;
+  padding: 0.6em 0.8em;
+  border: 1px solid var(--line);
+  border-left: 6px solid var(--felt);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.tv-table-no {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.tv-table-teams {
+  font-family: var(--font-display);
+  font-weight: 700;
+  /* Shrinks with the number of tables so a whole round fits the screen height. */
+  font-size: max(20px, min(clamp(26px, min(2.6vw, 4.6vh), 80px), calc(((100vh - 360px) / var(--tv-tables, 3) - 110px) / 1.1)));
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+.tv-table-played {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.tv-sits {
+  margin: var(--tv-gap) 0 0;
+  color: var(--muted);
+  font-size: calc(var(--tv-text) * 1.15);
+}
+
+/* ---------- leaderboard and bracket ---------- */
+
+.tv .table-wrap {
+  overflow: visible;
+}
+
+.tv .standings {
+  /* Fit every row in the screen height: about 330px goes to the header and
+     padding, and a row is about 3em tall. Never smaller than 16px. */
+  font-size: max(16px, min(calc(var(--tv-text) * 1.1), calc((100vh - 330px) / (var(--tv-lines, 12) * 3))));
+}
+
+.tv .standings th,
+.tv .standings td {
+  padding: 0.45em 0.5em;
+}
+
+.tv .standings thead th {
+  font-size: 0.7em;
+}
+
+.tv .standings .team-name {
+  white-space: normal;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.2em;
+}
+
+.tv .standings .team-notes {
+  font-size: 0.7em;
+}
+
+.tv .standings .num,
+.tv .standings .rank {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.2em;
+}
+
+.tv .standings tr.cut-line td,
+.tv .standings tr.cut-line th {
+  border-bottom-width: 4px;
+}
+
+.tv .entrant-list {
+  font-family: var(--font-display);
+  font-size: calc(var(--tv-text) * 1.4);
+  columns: 2;
+  display: block;
+}
+
+.tv .entrant-list li {
+  break-inside: avoid;
+  padding: 0.15em 0;
+}
+
+.tv-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--tv-gap);
+  align-items: start;
+}
+
+/* The "Top N go through" notes appear once, under the first column. */
+.tv-split > :nth-child(2) .muted {
+  display: none;
+}
+
+.tv .bracket {
+  grid-auto-columns: minmax(0, 1fr);
+  gap: calc(var(--tv-gap) / 2);
+  overflow: visible;
+}
+
+.tv .bracket-round-title {
+  margin: 0 0 0.5em;
+  font-size: calc(var(--tv-text) * 0.8);
+}
+
+.tv .match-box {
+  padding: 0.5em 0.6em;
+  font-size: calc(var(--tv-text) * 0.9);
+  font-weight: 600;
+}
+
+.tv .match-label {
+  font-size: 0.7em;
+}
+
+.tv .match-won {
+  font-size: 0.7em;
+}
+
+/* ---------- finished ---------- */
+
+.tv .podium {
+  padding: var(--tv-gap);
+}
+
+.tv .podium-place {
+  font-size: calc(var(--tv-text) * 2);
+}
+
+.tv .podium-first {
+  font-size: clamp(44px, min(6vw, 11vh), 180px);
+}
+
+.tv .podium-none {
+  font-size: calc(var(--tv-text) * 1.5);
+}
+
+/* ---------- messages ---------- */
+
+.tv-message {
+  display: grid;
+  place-items: center;
+  min-height: calc(100vh - 2 * var(--tv-gap));
+  text-align: center;
+}
+
+.tv-message p {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: calc(var(--tv-text) * 2.2);
+}
+
+/* ---------- phone and narrow windows: one scrolling column ---------- */
+
+@media (max-width: 999px) {
+  .tv-main {
+    grid-template-columns: 1fr;
+  }
+
+  .tv-split {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  .tv .bracket {
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
+  }
+
+  .tv .entrant-list {
+    columns: 1;
+  }
+}
